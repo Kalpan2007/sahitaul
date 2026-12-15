@@ -1,396 +1,344 @@
-# SahiTaul
+<div align="center">
 
-**Your phone checks the shop's weighing scale and your bill.**
+<img src="cover.jpg" alt="SahiTaul showing that a shop scale looks wrong" width="100%">
+
+# SahiTaul · सही तौल
+
+### Your phone checks the shop's weighing scale and your bill.
+
+**iQOO Builders Cup – India Edition** · **FinTech and Commerce** · **Team Garuda**
+
+</div>
+
+---
+
+> **You pay for 1.1 kg. You get 1 kg. How would you know?**
+>
+> SahiTaul uses the one test weight people already carry: the phone in their pocket.
+
+## At a glance
 
 | | |
 |---|---|
-| **Hackathon** | iQOO Builders Cup – India Edition, December 2026 |
-| **Track** | FinTech and Commerce |
-| **Team** | Team Garuda |
-| **Platform** | Android |
-| **Status** | Idea stage. This document is the plan. No app code has been written yet. |
-
-> *Sahi taul* means "correct weight" in Hindi.
-
----
+| **Problem** | Customers cannot easily check if a shop's scale or bill is right |
+| **Solution** | Scan the scale, say the rate and check the bill. In doubt, use your phone as a test weight. |
+| **Why a phone** | It is the camera, the voice input, the AI and the test weight, all in one |
+| **First users** | Daily shoppers at small shop counters |
+| **Extra hardware** | None |
+| **Stage** | Concept and design. The scale-check rule has been tested in simulation. The app is the next step. |
 
 ## Contents
 
-1. [The problem](#1-the-problem)
-2. [Who it is for](#2-who-it-is-for)
-3. [Our solution](#3-our-solution)
-4. [How the scale check works](#4-how-the-scale-check-works)
-5. [What the phone does](#5-what-the-phone-does)
-6. [What is new](#6-what-is-new)
-7. [App screens](#7-app-screens)
-8. [Architecture](#8-architecture)
-9. [How each part works](#9-how-each-part-works)
-10. [Tech stack](#10-tech-stack)
-11. [Live demo](#11-live-demo)
-12. [Testing plan](#12-testing-plan)
-13. [Build plan](#13-build-plan)
-14. [Business model](#14-business-model)
-15. [Limits and risks](#15-limits-and-risks)
-16. [Privacy and fairness](#16-privacy-and-fairness)
-17. [Future plans](#17-future-plans)
-18. [Team](#18-team)
-19. [Sources](#19-sources)
+- [The problem](#the-problem)
+- [The solution](#the-solution)
+- [The idea behind the scale check](#the-idea-behind-the-scale-check)
+- [Simulation results](#simulation-results)
+- [Why this has to be a phone app](#why-this-has-to-be-a-phone-app)
+- [What is new](#what-is-new)
+- [Architecture](#architecture)
+- [How each part works](#how-each-part-works)
+- [Tech stack](#tech-stack)
+- [Live demo](#live-demo)
+- [Build plan](#build-plan)
+- [Impact and business model](#impact-and-business-model)
+- [Limits and how we handle them](#limits-and-how-we-handle-them)
+- [Privacy and fairness](#privacy-and-fairness)
+- [Team](#team)
+- [Sources](#sources)
 
 ---
 
-## 1. The problem
+## The problem
 
-In India, a lot of daily shopping is sold loose and by weight: vegetables, fruit, grains, sweets and meat. The customer sees a number on the scale, hears a price, and pays.
+Vegetables, fruit, grains, sweets and meat are often sold loose in India. The customer sees a number on a scale, hears a price and pays. Both the **weight** and the **bill** are taken on trust.
 
-Two things can go wrong:
+That trust has been broken in real cases:
 
-- **The scale is wrong.** It may be badly set, or rigged on purpose.
-- **The bill is wrong.** Weight × rate is worked out quickly in someone's head.
-
-The customer has no easy way to check either one.
-
-This does happen:
-
-- In Bengaluru, police arrested 17 shopkeepers after finding chips fitted inside weighing machines. Ration shops, scrap shops and meat stalls were among them. [[1]](#19-sources)
-- In Greater Noida, police arrested four people accused of rigging weighbridges with chips and remote controls across several states. [[2]](#19-sources)
-- In Madhya Pradesh, a grain merchant was arrested after a farmer said a remote control was used to show less weight for his wheat. [[3]](#19-sources)
-
-Honest shopkeepers lose too, because they have no simple way to prove that their scale is right.
-
-## 2. Who it is for
-
-| User | What they need |
+| Where | What was reported |
 |---|---|
-| **Daily shoppers** (main user) | Know the bill is right, and check the scale when in doubt |
-| **Honest shopkeepers** | Show customers that their scale is correct |
-| **People selling scrap** | Check they are paid for the full weight |
-| **Small farmers** | Check the scale before selling produce |
+| **Bengaluru** | Police arrested 17 shopkeepers over chips fitted in weighing machines. They included ration shops, scrap shops and meat stalls. [[1]](#sources) |
+| **Jhabua, Madhya Pradesh** | A grain merchant was arrested, accused of using a remote to cut 5 kg from each bag of a farmer's wheat. [[2]](#sources) |
+| **Greater Noida** | Four people were arrested, accused of rigging weighbridges with chips and remotes. Police linked the fraud to six states. [[3]](#sources) |
 
-We are building for **daily shoppers at small counter scales first**. Scrap and farm scales are bigger and need a heavier test weight. See [Limits and risks](#15-limits-and-risks).
+Honest shopkeepers lose as well, because they have no simple way to prove that their scale is right.
 
-## 3. Our solution
+## The solution
 
-SahiTaul does two jobs.
-
-### Job 1: Check the bill (every day)
+### 1. Check the bill, every day
 
 1. Point the camera at the scale. The app reads the weight.
-2. Say the item and rate: *"tomato 40 rupees kilo"*.
-3. The app shows the correct bill and saves it.
+2. Say the item and rate: *"Tomato 40 rupees kilo."*
+3. See the correct bill and save it.
 
-### Job 2: Check the scale (when in doubt)
+### 2. Check the scale, when in doubt
 
 1. Weigh the **phone alone**.
 2. Weigh the **goods alone**.
-3. Weigh the **phone on top of the goods**.
-4. The app compares the readings with the phone's real weight and gives a result.
+3. Weigh **both together**.
+
+SahiTaul compares the three readings with the phone's real weight:
 
 | Result | Meaning |
 |---|---|
 | 🟢 **OK** | The readings match the phone's real weight |
-| 🟡 **Check again** | There is a small difference. Repeat the test. |
-| 🔴 **Scale looks wrong** | There is a clear difference, and it appeared twice |
+| 🟡 **Check again** | There is a small difference, so repeat the test |
+| 🔴 **Scale looks wrong** | The difference is too big to be normal rounding |
 
-The app never says "this shop is cheating". It shows the numbers and lets the customer decide.
+The app shows the numbers and what they cost you. It does not accuse the shop.
 
-## 4. How the scale check works
+## The idea behind the scale check
 
-Every phone has a fixed weight that does not change from shop to shop. That makes it a test weight people already carry.
-
-### The readings
+A phone weighs the same in every shop. If a scale is correct, adding the phone must add exactly the phone's weight.
 
 | Symbol | Meaning |
 |---|---|
 | `P` | Real weight of the phone, saved during setup |
-| `A` | Scale reading with the phone alone |
-| `G` | Scale reading with the goods alone |
-| `T` | Scale reading with the goods and phone together |
-
-### The formulas
-
-A wrong scale usually has one or both of these errors:
-
-- **Percentage error:** it shows, for example, 10% extra on everything.
-- **Fixed error:** it adds, for example, 100 g every time.
+| `A` | Reading with the phone alone |
+| `G` | Reading with the goods alone |
+| `T` | Reading with both together |
 
 ```text
-Scale factor    k = (T - G) / P          1.00 means correct
-Fixed error     b = A - (T - G)          0 g means correct
+Scale factor    k = (T - G) / P        1.00 on a correct scale
+Fixed error     b = A - (T - G)        0 g on a correct scale
 Real weight     W = (G - b) / k
 Overcharge        = (G - W) × rate per gram
 ```
 
-### Examples
+### Worked example
 
-Phone weight `P` = 210 g. Real goods weight = 1,000 g. Rate = ₹40 per kg. The scale shows steps of 5 g.
+Phone: 210 g. Tomatoes: really 1,000 g. Rate: ₹40 per kg. Scale step: 5 g.
 
-| Scale | A | G | T | Factor `k` | Fixed error `b` | Estimated real weight | Overcharge |
+| Scale | `A` | `G` | `T` | `k` | `b` | Result | Overcharge |
 |---|---|---|---|---|---|---|---|
-| Correct | 210 g | 1,000 g | 1,210 g | 1.00 | 0 g | 1,000 g | ₹0 |
-| Shows 10% extra | 230 g | 1,100 g | 1,330 g | 1.10 | 0 g | about 1,004 g | about ₹4 |
-| Adds 100 g | 310 g | 1,100 g | 1,310 g | 1.00 | 100 g | 1,000 g | ₹4 |
+| Correct | 210 | 1,000 | 1,210 | 1.00 | 0 | 🟢 OK | ₹0 |
+| Shows 10% extra | 230 | 1,100 | 1,330 | 1.10 | 0 | 🔴 Looks wrong | about ₹4 |
+| Always adds 100 g | 310 | 1,100 | 1,310 | 1.00 | 100 | 🔴 Looks wrong | ₹4 |
 
-### Why we need all three readings
+### Why three readings?
 
-- With **only the phone on top**, a scale that always adds 100 g looks correct, because both readings have the same extra 100 g.
-- With **only the phone alone**, a scale that is rigged just for heavier weights can be missed.
+A scale that always adds 100 g passes the "phone on top" test, because both readings carry the same extra 100 g. Weighing the phone alone catches it. Together, the three readings cover both kinds of error.
 
-### How small an error can it find?
+### The decision rule
 
-This depends on the scale's step size, which is the smallest change it can show. Rounding alone can shift `T - G` by up to one step.
+Every scale rounds its display to a step `d`, such as 5 g. Our limits come from that rounding:
 
-| Scale step | Rounding error with a 210 g phone | We show red only above |
-|---|---|---|
-| 2 g | about 1% | about 2% |
-| 5 g | about 2.4% | about 5% |
-| 10 g | about 4.8% | about 10% |
-| 20 g | about 9.5% | about 19% |
+```text
+factor_error = |k - 1|      factor_limit = d / P
+fixed_error  = |b|          fixed_limit  = 1.5 × d
 
-Our rule for percentage errors: **green** within the rounding error, **yellow** up to twice that, and **red** only above it and only after a second test agrees. Fixed errors follow the same idea, with their own limit based on the step size.
+RED     if either error is more than twice its limit
+YELLOW  if either error is above its limit
+GREEN   otherwise
+```
 
-### Setting the phone's weight
+In the app, a red result must repeat in a second test before it is shown as final.
 
-The weight on a spec sheet does not include the case or screen guard. So during setup, the user weighs the phone **with its case** on a scale they trust. The app saves that number. If the case changes, the user does the setup again.
+## Simulation results
 
-## 5. What the phone does
+We tested this rule on a computer before building the app. Each row is 100,000 random weighings, with phones of 180–230 g and goods of 250 g–3 kg. These are results from a **single test**, without the second check.
 
-| Phone feature | How SahiTaul uses it |
+**On scales with a 5 g step:**
+
+| Scale | 🟢 OK | 🟡 Check again | 🔴 Looks wrong |
+|---|---|---|---|
+| Correct | **100%** | 0% | **0%** |
+| 5% extra | 0.4% | 45.4% | 54.2% |
+| 10% extra | 0% | 0% | **100%** |
+| Always adds 50 g | 0% | 0% | **100%** |
+
+**On scales with a 10 g step:**
+
+| Scale | 🟢 OK | 🟡 Check again | 🔴 Looks wrong |
+|---|---|---|---|
+| Correct | **100%** | 0% | **0%** |
+| 10% extra | 0.5% | 45.6% | 53.9% |
+| 20% extra | 0% | 0% | **100%** |
+| Always adds 50 g | 0% | 0% | **100%** |
+
+**What this shows:** the rule never blamed a correct scale, and it caught every scale that was 10% wrong on a 5 g step.
+
+The simulation covers display rounding only. Tests on real shop scales come next.
+
+## Why this has to be a phone app
+
+| Phone feature | Its job in SahiTaul |
 |---|---|
+| **The phone's own weight** | The test weight |
 | **Camera** | Films the scale's display |
 | **On-device AI** | Reads the digits from live video |
-| **Microphone** | Takes the item name and rate by voice |
-| **The phone's own weight** | Works as the test weight |
-| **Local storage** | Saves bills and scale checks on the phone |
-| **Speaker and vibration** | Gives the result without the user having to read the screen |
+| **Microphone** | Takes the item and rate by voice |
+| **Local storage** | Keeps bills and checks on the phone |
 
-No extra hardware is needed. The core check is designed to work without internet.
+A website or a laptop cannot replace this. The phone is part of the measurement itself.
 
-**One practical point:** while the phone is on the scale, it cannot film the display. For those readings, the user says or types the number. If a friend has a phone, that phone can film instead.
+While the phone is sitting on the scale, the user says or types the reading.
 
-## 6. What is new
+## What is new
 
-| What exists today | How SahiTaul is different |
+| What exists today | What SahiTaul does differently |
 |---|---|
-| Apps that claim to turn the phone into a weighing scale | We do not weigh things with the phone. We test the shop's scale. |
-| Apps that guess weight from a photo | We use a real weight and simple maths, not a guess |
-| The known tip of weighing your phone to test a scale [[4]](#19-sources) | The tip is manual. We handle fixed errors, percentage errors and step size, and show the cost in rupees. |
-| Calculator and expense apps | The weight comes from the camera and the rate from voice |
+| Apps that claim to turn a phone into a scale | Tests the shop's scale instead of replacing it |
+| Apps that guess weight from a photo | Uses a known weight and simple maths |
+| The known tip of weighing your phone at a shop [[4]](#sources) | Separates two kinds of error, allows for rounding and shows the cost in rupees |
+| Calculator and expense apps | Takes the weight from the camera and the rate from voice |
 
-We did not invent the idea of using a phone as a known weight. Our work is turning it into a complete app for daily shopping. We searched for an app that does this and did not find one.
+Using a phone as a known weight is not our invention. Turning it into a complete, guided check for daily shopping is our work. We searched for an app that already does this and did not find one.
 
-## 7. App screens
-
-| Screen | What it shows |
-|---|---|
-| **Setup** | Save the phone's weight, choose a language |
-| **Home** | Two buttons: *Check bill* and *Check scale* |
-| **Check bill** | Camera view, detected weight, spoken rate, final amount |
-| **Check scale** | Three guided steps with a picture for each |
-| **Result** | Green, yellow or red, with all the readings and the maths |
-| **History** | Past bills and total spending |
-
-Every number the AI reads can be corrected by hand.
-
-## 8. Architecture
+## Architecture
 
 ```mermaid
-flowchart TD
-    CAM[Camera] --> READ[On-device digit reader]
-    READ --> VOTE[Combine several frames]
-    MIC[Microphone] --> STT[Speech recognition]
-    STT --> PARSE[Find item and rate]
-    KEY[Keypad backup] --> CONFIRM
-    VOTE --> CONFIRM[User confirms numbers]
-    PARSE --> CONFIRM
-    CONFIRM --> BILL[Bill calculator]
-    CONFIRM --> CHECK[Scale check]
-    WEIGHT[Saved phone weight] --> CHECK
-    BILL --> RESULT[Result screen]
-    CHECK --> RESULT
-    RESULT --> DB[(Local database)]
+flowchart LR
+    subgraph Input
+        CAM[Camera]
+        MIC[Microphone]
+        KEY[Keypad]
+    end
+    subgraph AI[On-device AI]
+        READ[Digit reader]
+        VOICE[Speech to item and rate]
+    end
+    subgraph Core[Plain maths]
+        BILL[Bill check]
+        SCALE[Scale check]
+    end
+    CAM --> READ
+    MIC --> VOICE
+    READ --> OK[User confirms]
+    VOICE --> OK
+    KEY --> OK
+    OK --> BILL
+    OK --> SCALE
+    P[Saved phone weight] --> SCALE
+    BILL --> OUT[Result screen]
+    SCALE --> OUT
+    OUT --> DB[(Phone storage)]
 ```
 
-### Scale check flow
+**AI reads the numbers. Simple maths makes the decision.** The same readings always give the same result, and the user can see every step.
 
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant App as SahiTaul
-    participant S as Shop scale
-    U->>S: Place phone alone
-    U->>App: Say or type reading A
-    U->>S: Place goods alone
-    App->>S: Camera reads G
-    U->>S: Place phone on top of goods
-    U->>App: Say or type reading T
-    App->>App: Work out factor and fixed error
-    App->>U: Show OK, check again, or scale looks wrong
-```
+## How each part works
 
-## 9. How each part works
+### Reading the scale
 
-### 9.1 Reading the scale display
+Many shop scales use glowing seven-segment digits that flicker and reflect light. Our approach:
 
-This is the hardest part. Shop scales often use glowing seven-segment digits. They flicker, reflect light, and can confuse normal text readers.
+1. The user places the display inside a guide box.
+2. The app crops, straightens and cleans the image.
+3. A small on-device model reads each digit and the decimal point.
+4. Several video frames vote on the final number.
+5. If the frames disagree, the app asks the user to type it.
 
-1. The user lines up the display inside a box on the screen.
-2. The app crops and straightens that area.
-3. It improves the contrast.
-4. A small on-device model reads each digit and the decimal point.
-5. The app reads several frames and keeps the most common answer.
-6. If the frames do not agree, it asks the user to type the number.
-
-### 9.2 Understanding the rate
-
-The user speaks naturally. The app finds the item, price and unit.
+### Understanding the rate
 
 | User says | App understands |
 |---|---|
-| "Tomato 40 rupees kilo" | Tomato, ₹40 per 1 kg |
-| "Aloo tees rupaye kilo" | Potato, ₹30 per 1 kg |
+| "Tomato 40 rupees kilo" | Tomato, ₹40 per kg |
+| "Aloo tees rupaye kilo" | Potato, ₹30 per kg |
 | "Paneer 90 rupees pav" | Paneer, ₹90 per 250 g |
 
-We start with Hindi and English. Some phones need a language pack for offline speech. If voice does not work, the user types the rate.
+We start with Hindi and English, with a keypad for noisy places.
 
-### 9.3 The calculations
+### Setting the phone's weight
 
-The bill and the scale check use plain code, not AI. The same numbers always give the same result, and every step can be shown on screen.
+The weight on a spec sheet leaves out the case. The user weighs the phone once, with its case, on a scale they trust. A new case needs a new setup.
 
-**AI reads the numbers. Simple maths makes the decision.**
+## Tech stack
 
-### 9.4 Saved data
-
-| Data | Fields |
-|---|---|
-| **Phone profile** | Phone weight, case note, date set |
-| **Bill** | Item, weight, rate, amount, date |
-| **Scale check** | Readings A, G and T, scale step, result, date |
-
-## 10. Tech stack
-
-| Part | Planned choice | Why |
+| Part | Choice | Why |
 |---|---|---|
-| App | React Native with TypeScript | The team knows this well, so it is faster to build |
-| Camera | Kotlin module with CameraX | Better control over live video |
-| Image clean-up | OpenCV | Cropping, straightening and contrast |
-| Digit reading | Small model on LiteRT | Runs on the phone |
-| Voice | Android speech recognition | Already built into many phones |
+| App | React Native, TypeScript | Fits our team's skills |
+| Camera | Kotlin, CameraX | Direct control of live video |
+| Image clean-up | OpenCV | Cropping, straightening, contrast |
+| Digit reading | LiteRT model | Runs on the phone |
+| Voice | Android speech recognition | Supported on many Android phones |
 | Storage | SQLite | Works offline |
-| Demo scale | Load cell, HX711 and ESP32 | Lets us build a scale that we can rig |
+| Demo scale | Load cell, HX711, ESP32 | A scale we can rig on purpose |
 
-Open-source libraries and models will be credited here as we add them.
+## Live demo
 
-## 11. Live demo
+One correct scale. One scale rigged to show 10% extra. Some tomatoes.
 
-**On the table:** one correct scale, one scale we have rigged to show 10% extra, and some vegetables.
+1. SahiTaul reads the weight, hears the rate and shows the bill.
+2. A judge weighs **their own phone** on the correct scale.
+3. The same phone goes on the rigged scale, alone and then with the tomatoes.
+4. SahiTaul shows **"Scale looks wrong"** and the extra cost in rupees.
 
-1. A team member buys 1 kg of tomatoes on the rigged scale.
-2. SahiTaul reads the weight, hears the rate and shows the bill.
-3. A judge puts **their own phone** on the correct scale to get its real weight.
-4. The same phone goes on the rigged scale, alone and then on top of the tomatoes.
-5. SahiTaul shows "Scale looks wrong" and the overcharge in rupees.
+The judge uses their own phone and can check the maths by hand.
 
-**Why this demo is strong:** the judge uses their own phone and can check the maths themselves.
+## Build plan
 
-**Backups:** typed numbers if the camera or voice fails, and a recorded video of the full flow.
+| Stage | What we build | Done when |
+|---|---|---|
+| **1. Core** | Bill maths, scale check, keypad | Both checks work with typed numbers |
+| **2. Camera** | Digit reading from live video | The app reads a real scale |
+| **3. Voice** | Item and rate in Hindi and English | A bill is checked without typing |
+| **4. Real tests** | Rigged demo scale and visits to local shops | We have results from real scales |
+| **5. Polish** | Speed, battery use and design | The full demo works three times in a row |
 
-## 12. Testing plan
+### Our goals for real-world tests
 
-These are targets, not results. We will add real results after testing.
-
-| Test | Target |
+| Test | Goal |
 |---|---|
-| Digit reading on 10 different scale displays | 95% of confirmed readings correct |
-| Correct scale shown as red | 0 times in 50 tests |
-| Scale rigged by 10%, with a 5 g step, shown as red | At least 48 of 50 tests |
-| Rate understood in a noisy place | At least 80%, with keypad backup |
+| Correct scale shown as red | Never |
+| 10% rigged scale with a 5 g step | Caught at least 95% of the time |
+| Confirmed digit readings | At least 95% correct |
 | Time for a bill check | Under 10 seconds |
-| Time for a scale check | Under 45 seconds |
 
-Wrongly blaming a correct scale is the worst mistake this app can make, so that target is zero.
+These are goals. We will publish the real results here, good or bad.
 
-## 13. Build plan
+## Impact and business model
 
-### Prototype round: 16–20 December 2026
+**For a family:** on a scale that shows 10% extra, one kilo of ₹40 tomatoes costs about ₹4 more. Every day for a year, that is **₹1,460**.
 
-| Day | Work | Done when |
+**For honest shops:** a simple way to show customers that their scale is right.
+
+| Who | What they get | Model |
 |---|---|---|
-| **1** | App screens, bill maths, keypad | A bill can be checked by typing |
-| **2** | Camera and digit reading | The app reads a real scale display |
-| **3** | Voice input and scale check | All three steps give a result |
-| **4** | Rigged demo scale, testing at 5–10 real shops | We have real test numbers |
-| **5** | Fixes, video and documents | The full demo works three times in a row |
+| Shoppers | Bill check, scale check, spending history | Free |
+| Shops | "Sahi Taul" trust badge with regular checks | Subscription |
+| Markets and store chains | Dashboard of scale checks | Yearly plan |
 
-### Final, if selected: 26–27 December 2026, Bengaluru
+This is our starting plan. We will test it with shopkeepers before setting prices.
 
-- Run and tune the app on the iQOO 16
-- Improve digit reading speed and battery use
-- Practise the live demo with different phones
+## Limits and how we handle them
 
-### Planned repo structure
-
-```text
-sahitaul/
-├── README.md
-├── app/              React Native app
-├── android-camera/   Kotlin camera and digit reading
-├── core/             Bill and scale check maths, with tests
-├── model/            Digit model and training notes
-├── demo-scale/       ESP32 code for the rigged scale
-└── docs/             Test results and images
-```
-
-## 14. Business model
-
-| Customer | Offer | Price |
-|---|---|---|
-| **Shoppers** | Bill check, scale check, spending history | Free |
-| **Shops** | "Sahi Taul" trust badge with regular checks | Small monthly fee |
-| **Markets and store chains** | Dashboard of regular scale checks | Yearly plan |
-
-We have not tested prices with shopkeepers yet. We plan to ask them during the Day 4 shop visits.
-
-The badge would only mean that a scale passed SahiTaul's check. It would not replace the official government stamp.
-
-## 15. Limits and risks
-
-| Limit or risk | What we do about it |
+| Limit | How we handle it |
 |---|---|
-| Small errors cannot be found, because scales round their readings | Show the limit for each step size and never claim more |
-| Bigger scales, such as those for scrap and grain, often show larger steps | Tell the user the phone is too light, and look at heavier known weights later |
-| A seller with a remote can switch the cheating off during the test | Admit it clearly. The test lowers the risk but does not remove it. |
-| Scale display is hard to read | Use several frames, then keypad backup |
-| Phone weight changes with a new case | Easy setup again |
-| Customer feels awkward testing a scale | Make it quick, and let shops offer the test themselves |
-| Phone could get wet or dirty on the scale | Remind the user to wipe the scale or use a clean bag, and reset it to zero |
+| Very small errors hide inside the scale's rounding | Show the limit for each scale and never claim more |
+| Big scales with steps of 20 g or more need a heavier test weight | Start with small counter scales |
+| A hidden remote could be switched off during a test | Tell users that a pass is a good sign, not proof |
+| Some displays are hard to read | Several frames, then the keypad |
+| Phone hygiene | Remind the user to use a clean bag and reset the scale to zero |
 
-## 16. Privacy and fairness
+## Privacy and fairness
 
-- Bills and scale checks stay on the phone by default.
-- Video frames are used to read the number and are not saved.
-- No login is needed for the main features.
-- The app does not publicly name or rate a shop from one test.
-- The result is a guide for the customer. It is not an official inspection or legal proof.
+- Bills and checks stay on the phone.
+- Video is used only to read the number and is not saved.
+- The main features need no login.
+- No shop is named in public because of one test.
+- SahiTaul is a guide for customers. It does not replace official inspection.
 
-## 17. Future plans
+## Team
 
-1. Gujarati, Kannada, Tamil and more languages
-2. Heavier known weights for scrap and farm scales
-3. Trust badge for shops
-4. Help with filling an official complaint when a scale fails repeatedly
-5. Price comparison using the user's own past bills
+### Team Garuda
 
-## 18. Team
+| Member |
+|---|
+| **Kalpan Kaneriya** |
+| **Dax Patel** |
+| **Kalp Patel** |
 
-**Team Garuda**
-
-- Kalpan Kaneriya
-- Dax Patel
-- Arya Patel
-
-## 19. Sources
+## Sources
 
 1. Deccan Herald: [Weighing scale racket in Bengaluru busted by Kamakshipalya police](https://www.deccanherald.com/india/karnataka/bengaluru/weighing-scale-racket-in-bengaluru-busted-by-kamakshipalya-police-1201713.html)
-2. Weighing News: [Greater Noida: Four held for tampering with electronic weighing scales](https://www.weighingnews.com/news/greater-noida-four-held-for-tampering-with-electronic-weighing-scales-for-financial-gain)
-3. Business Standard / PTI: [Merchant held for manipulating weighing scale to dupe farmers](https://www.business-standard.com/article/pti-stories/merchant-held-for-manipulating-weighing-scale-to-dupe-farmers-118032400345_1.html)
+2. PTI, Business Standard: [Merchant held for manipulating weighing scale to dupe farmers](https://www.business-standard.com/article/pti-stories/merchant-held-for-manipulating-weighing-scale-to-dupe-farmers-118032400345_1.html)
+3. Weighing News: [Four held for tampering with electronic weighing scales](https://www.weighingnews.com/news/greater-noida-four-held-for-tampering-with-electronic-weighing-scales-for-financial-gain)
 4. Obozrevatel: [How to check if the scales in a store are rigged](https://eng.obozrevatel.com/section-life/news-how-to-check-if-the-store-has-tweaked-the-weights-a-clever-trick-16-01-2024.html)
+
+---
+
+<div align="center">
+
+**Check the scale. Check the bill.**
+
+</div>
