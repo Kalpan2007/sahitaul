@@ -1,7 +1,5 @@
 <div align="center">
-
-<img src="cover.jpg" alt="SahiTaul showing that a shop scale looks wrong" width="100%">
-
+    
 # SahiTaul · सही तौल
 
 ### Your phone checks the shop's weighing scale and your bill.
