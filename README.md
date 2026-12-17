@@ -1,5 +1,7 @@
 <div align="center">
-    
+
+<img src="cover.jpg" alt="SahiTaul showing that a shop scale looks wrong" width="100%">
+
 # SahiTaul · सही तौल
 
 ### Your phone checks the shop's weighing scale and your bill.
@@ -234,7 +236,7 @@ Many shop scales use glowing seven-segment digits that flicker and reflect light
 | "Aloo tees rupaye kilo" | Potato, ₹30 per kg |
 | "Paneer 90 rupees pav" | Paneer, ₹90 per 250 g |
 
-We start with Hindi and English, with a keypad for noisy places.
+We start with Hindi and English, with a keypad for noisy places or when voice is not available offline.
 
 ### Setting the phone's weight
 
@@ -244,12 +246,12 @@ The weight on a spec sheet leaves out the case. The user weighs the phone once, 
 
 | Part | Choice | Why |
 |---|---|---|
-| App | React Native, TypeScript | Fits our team's skills |
-| Camera | Kotlin, CameraX | Direct control of live video |
-| Image clean-up | OpenCV | Cropping, straightening, contrast |
-| Digit reading | LiteRT model | Runs on the phone |
-| Voice | Android speech recognition | Supported on many Android phones |
-| Storage | SQLite | Works offline |
+| App | Flutter, Dart | Our whole team knows it, so we build and fix faster |
+| Camera | [`camera`](https://pub.dev/packages/camera) | Sends live video frames to the app |
+| Image clean-up | [`opencv_dart`](https://pub.dev/packages/opencv_dart) | Cropping, straightening, contrast |
+| Digit reading | Small model on [`flutter_litert`](https://pub.dev/packages/flutter_litert) | Runs on the phone, away from the main screen thread |
+| Voice | [`speech_to_text`](https://pub.dev/packages/speech_to_text) | Short phrases through the phone's own speech recognition |
+| Storage | [`sqflite`](https://pub.dev/packages/sqflite) | Saves bills and checks on the phone |
 | Demo scale | Load cell, HX711, ESP32 | A scale we can rig on purpose |
 
 ## Live demo
