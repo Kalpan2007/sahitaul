@@ -248,7 +248,7 @@ The weight on a spec sheet leaves out the case. The user weighs the phone once, 
 |---|---|---|
 | App | Flutter, Dart | Our whole team knows it, so we build and fix faster |
 | Camera | [`camera`](https://pub.dev/packages/camera) | Sends live video frames to the app |
-| Image clean-up | [`opencv_dart`](https://pub.dev/packages/opencv_dart) | Cropping, straightening, contrast |
+| Digit reading | Plain Dart (`lib/vision/reader/`) | Crop, threshold, seven-segment decode |
 | Digit reading | Small model on [`flutter_litert`](https://pub.dev/packages/flutter_litert) | Runs on the phone, away from the main screen thread |
 | Voice | [`speech_to_text`](https://pub.dev/packages/speech_to_text) | Short phrases through the phone's own speech recognition |
 | Storage | [`sqflite`](https://pub.dev/packages/sqflite) | Saves bills and checks on the phone |

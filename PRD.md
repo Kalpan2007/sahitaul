@@ -67,7 +67,7 @@ lib/
 │   ├── hindi_numbers.dart
 │   ├── live_watch.dart
 │   └── trust_map_rules.dart   (trust label, eligibility, distance)
-├── vision/      Camera frames → digit reading (OpenCV + LiteRT)
+├── vision/      Camera frames → digit reading (pure-Dart seven-segment decoder)
 ├── voice/       speech_to_text wrapper → plain text
 ├── data/        SQLite (sqflite) storage
 ├── map/         Trust Map: Supabase client, map screen, offline queue
@@ -86,7 +86,7 @@ supabase/
 
 1. `lib/core/` has no Flutter, camera, voice or database code, so it can be tested in milliseconds.
 2. Every AI result (digit reading, voice text) is shown to the user and can be corrected before the maths uses it.
-3. Use only these packages unless the team agrees to add one: `camera`, `opencv_dart`, `flutter_litert`, `speech_to_text`, `sqflite`, `path`, plus Flutter's own `integration_test` and `flutter_test`. For the Trust Map only: `supabase_flutter`, `flutter_map` and `geolocator`.
+3. Use only these packages unless the team agrees to add one: `camera`, `flutter_litert`, `speech_to_text`, `sqflite`, `path`, plus Flutter's own `integration_test` and `flutter_test`. For the Trust Map only: `supabase_flutter`, `flutter_map` and `geolocator`.
 4. Use Flutter's built-in `ChangeNotifier` or `ValueNotifier` for state. No extra state library.
 5. Do not use `tflite_flutter`. It is discontinued; use `flutter_litert`.
 6. Android `minSdk` is 24 (required by `flutter_litert`).
@@ -243,31 +243,34 @@ Turn live camera frames of a seven-segment scale display into a number, on the p
 ### 6.2 Pipeline
 
 ```text
-Camera frame (YUV) → crop the guide box → grayscale
-→ OpenCV: contrast boost, threshold, split into digit boxes, find the decimal point
-→ LiteRT model: classify each digit box (0–9, blank)
+Camera frame (YUV) → crop the guide box from the Y (grey) plane, upright
+→ background isolate, plain Dart:
+    contrast stretch → adaptive threshold (LED and LCD)
+    → paint out the display frame → find the row of digits
+    → find the decimal point → split into digit boxes (several slants tried)
+    → seven-segment decoder: which segments have ink → digit + confidence
 → join digits and decimal point → number
 → vote across recent frames → stable reading
 ```
 
-1. **Guide box:** a fixed rectangle on screen. The user lines the display up inside it. Process only that crop.
-2. **Frame rate:** process at most 5 frames per second. Run the model in a background isolate (`IsolateInterpreter` in `flutter_litert`) so the screen never freezes.
-3. **Voting:** keep the last 7 readings. A value is **stable** when at least 5 of the 7 agree.
+Code: `lib/vision/frame_crop.dart` (crop, rotation, stride), `lib/vision/reader/` (reader), `lib/vision/isolate_reader.dart` (background isolate), `lib/vision/reading_session.dart` (voting and time limits).
+
+1. **Guide box:** a fixed rectangle on screen. The user lines the display up inside it. Process only that crop, mapped through the preview's cover fit.
+2. **Frame rate:** process at most 5 frames per second, gated with `FrameThrottle` from `flutter_litert` so slow frames are dropped, never queued. Cropping and reading run in one long-lived background isolate so the screen never freezes.
+3. **Voting:** keep the last 7 readings. A value is **stable** when at least 5 of the 7 agree. The user then confirms or edits it.
 4. **Units:** support kg displays with 3 decimals (`1.100`) and gram displays without decimals (`1100`). The user picks kg or g once per scale. Convert to grams inside the app.
-5. **Confidence:** if the model's lowest digit score is under 0.8, or no value is stable within 3 seconds, show *"Can't read clearly. Type the number."* and open the keypad.
+5. **Confidence:** each digit gets a score from how clearly its segments are on or off, and the two "holes" of an 8 must be empty. If the lowest digit score is under 0.8, the frame gives no value. A frame also gives no value when a digit may be missing, digits touch the frame or the edge of the picture, there is unclear ink next to the number, or the decimal point does not fit the unit. If no value is stable within 3 seconds of digits first appearing (8 seconds if no digits are seen at all), show *"Can't read clearly. Type the number."* and open the keypad.
 6. **Torch:** toggle button, off by default.
+7. **Debug builds only:** an overlay shows the crop, the processed image, the raw reading, the confidence and "n of 7 agree"; "Test with image" runs the reader on a picked photo.
 
-### 6.3 Model
+### 6.3 Reader and model
 
-- Small image classifier, 11 classes (`0`–`9`, `blank`), grayscale input of 28 × 48 pixels.
-- Train it with `tool/train_digit_model.py` on:
-  - synthetic digits drawn with a free seven-segment font, with blur, glare, tilt and noise added;
-  - real digit crops photographed by the team, labelled by file name.
-- Export as `assets/models/digits.tflite`. Record its accuracy on the real-photo test set in `TESTING.md`.
+- The reader is deterministic: it decodes digits by their segments, with no trained model. It is tested on seeded synthetic displays (`test/vision/digit_reader_synth_pure_test.dart`) and on labelled real photos in `test/fixtures/displays/` (`test/vision/digit_reader_test.dart`).
+- **Planned, later:** a LiteRT model (`flutter_litert`) as a second opinion per digit box: 11 classes (`0`–`9`, `blank`), grayscale 28 × 48, trained with `tool/train_digit_model.py` on synthetic digits and real crops, exported as `assets/models/digits.tflite`. When the reader and the model disagree, the digit counts as unsure. Record its accuracy on the real-photo test set in `TESTING.md`.
 
 ### 6.4 Fallback
 
-If the model file is missing or fails to load, the app must still work through the keypad and show *"Camera reading is not available on this phone."*
+If the reader cannot start (or, later, the model file is missing or fails to load), the app must still work through the keypad and show *"Camera reading is not available on this phone."*
 
 ---
 
