@@ -86,7 +86,7 @@ supabase/
 
 1. `lib/core/` has no Flutter, camera, voice or database code, so it can be tested in milliseconds.
 2. Every AI result (digit reading, voice text) is shown to the user and can be corrected before the maths uses it.
-3. Use only these packages unless the team agrees to add one: `camera`, `flutter_litert`, `speech_to_text`, `sqflite`, `path`, plus Flutter's own `integration_test` and `flutter_test`. For the Trust Map only: `supabase_flutter`, `flutter_map` and `geolocator`.
+3. Use only these packages unless the team agrees to add one: `camera`, `flutter_litert`, `speech_to_text`, `sqflite`, `path`, plus Flutter's own `integration_test` and `flutter_test`. For the Trust Map only: `supabase_flutter`, `flutter_map`, `geolocator`, and `latlong2` (the position type `flutter_map` uses; agreed by the team).
 4. Use Flutter's built-in `ChangeNotifier` or `ValueNotifier` for state. No extra state library.
 5. Do not use `tflite_flutter`. It is discontinued; use `flutter_litert`.
 6. Android `minSdk` is 24 (required by `flutter_litert`).

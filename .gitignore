@@ -52,3 +52,4 @@ app.*.map.json
 supabase/.branches
 supabase/.temp
 .env
+.env.json

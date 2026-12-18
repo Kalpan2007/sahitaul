@@ -208,6 +208,26 @@ Real-photo accuracy is **not measured yet**: there are no photos in `test/fixtur
 **Screens versus real displays:** a photo of a scale shown on a laptop screen often reads worse than a real display, because of moiré stripes, refresh flicker and glare. If laptop photos fail while real displays work, that is expected, not a bug. Use "Test with image" with a photo of a real display to check.
 
 **Not done yet**
-- Trust Map (PRD §9, new P2). It needs new packages (Supabase, a map, GPS), so it waits for the team's go-ahead.
 - Live Watch UI (now P3/P4; the core logic and its tests are done).
-- Golden fixtures and photo sets (E4).
+- Golden fixtures and photo sets (E4). `test/fixtures/*.json` and `tool/reference_*.py` from sahitaul-prd are still not in the repo; the golden tests skip with that reason and run as soon as the files are added.
+
+## 6. Branch `audit-and-trust-map`
+
+The branch `fix/audit-and-core` was renamed (it was never pushed).
+
+| Commit | What |
+|---|---|
+| `6e898f8` | PRD and TESTING with Trust Map; `Testing.md` → `TESTING.md` |
+| `30df376` | `opencv_dart` removed (E2 fixed: `flutter test` runs in place); PRD §3, §6 describe the seven-segment decoder; model and demo video out of git |
+| `2f599ea` | Trust Map rules in `lib/core/trust_map_rules.dart` + TESTING §3.6, §3.7 tests |
+| `bfa17bd` | Database: migration, `submit_map_check`, `add_shop`, `shop_stats`, RLS, pgTAP tests |
+| `2900278` | App: map, shop card, add shop, consent, offline queue, My map checks; 15 widget tests |
+
+**Additions beyond PRD §9** (please confirm):
+- `submit_map_check` also refuses a step size outside 1/2/5/10/20 g (`STEP_NOT_ALLOWED`), and `add_shop` refuses a pin more than 30 m from the user (`PIN_TOO_FAR`): PRD §9.8 says the pin can be dragged 30 m, so the server enforces it too.
+- The eligibility order is the PRD §9.5 table order (accuracy, distance, daily limit, already counted). Check it against `tool/reference_trust_map.py` once that file is in the repo.
+- `tool/gen_sql_scale_tests.dart` (Dart, because Python does not run on this PC) generates 407 pgTAP cases proving the server status equals the app status.
+- Offline queue: after 5 failed tries a check stops retrying but is kept; History → My map checks shows it with **Try again**.
+- "Add to Trust Map" is shown on every result when the map is set up; it picks the nearest shop within 100 m, or says "You need to be at the shop".
+
+**Not checked on a phone:** GPS, the real map tiles, Supabase over the network. Widget tests use a fake repository, fake GPS and blank tiles. TESTING §6.2 (Trust Map against a test project) and §7.5 are for the team.
