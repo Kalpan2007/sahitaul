@@ -7,25 +7,6 @@ import 'package:sahitaul/voice/voice_input.dart';
 import 'helpers.dart';
 
 /// Runs one 3-step scale check with typed readings.
-Future<void> scaleCheck(
-  WidgetTester tester,
-  String a,
-  String g,
-  String t, {
-  bool fromHome = true,
-}) async {
-  if (fromHome) {
-    await tapKey(tester, 'home_check_scale');
-    await tapKey(tester, 'scale_next'); // Start
-  }
-  await enterValue(tester, 'reading_1', a);
-  await tapKey(tester, 'scale_next');
-  await enterValue(tester, 'reading_2', g);
-  await tapKey(tester, 'scale_next');
-  await enterValue(tester, 'reading_3', t);
-  await tapKey(tester, 'scale_next'); // See result
-}
-
 void main() {
   testWidgets('first launch shows Setup', (tester) async {
     await startApp(tester);
@@ -125,7 +106,7 @@ void main() {
 
   testWidgets('scale check green: 210, 1000, 1210 → OK', (tester) async {
     await startApp(tester, phoneGrams: 210);
-    await scaleCheck(tester, '210', '1000', '1210');
+    await runScaleCheck(tester, '210', '1000', '1210');
     expect(find.byKey(const Key('verdict_word')), findsOneWidget);
     expect(find.text('OK'), findsOneWidget);
     expect(
@@ -169,10 +150,10 @@ void main() {
     tester,
   ) async {
     await startApp(tester, phoneGrams: 210);
-    await scaleCheck(tester, '230', '1100', '1330');
+    await runScaleCheck(tester, '230', '1100', '1330');
     expect(find.text(ScaleCheckText.repeatRed), findsOneWidget);
     await tapKey(tester, 'repeat_test');
-    await scaleCheck(tester, '230', '1100', '1330', fromHome: false);
+    await runScaleCheck(tester, '230', '1100', '1330', fromHome: false);
     expect(find.text('Scale looks wrong'), findsOneWidget);
     expect(find.text('not confirmed'), findsNothing);
   });
@@ -181,16 +162,16 @@ void main() {
     tester,
   ) async {
     await startApp(tester, phoneGrams: 210);
-    await scaleCheck(tester, '230', '1100', '1330');
+    await runScaleCheck(tester, '230', '1100', '1330');
     await tapKey(tester, 'repeat_test');
-    await scaleCheck(tester, '210', '1000', '1210', fromHome: false);
+    await runScaleCheck(tester, '210', '1000', '1210', fromHome: false);
     expect(find.text('Check again'), findsOneWidget);
     expect(find.text('The two tests did not agree.'), findsOneWidget);
   });
 
   testWidgets('skip second test → RED marked "not confirmed"', (tester) async {
     await startApp(tester, phoneGrams: 210);
-    await scaleCheck(tester, '230', '1100', '1330');
+    await runScaleCheck(tester, '230', '1100', '1330');
     await tapKey(tester, 'skip_second_test');
     expect(find.text('Scale looks wrong'), findsOneWidget);
     expect(find.text('not confirmed'), findsOneWidget);
@@ -198,7 +179,7 @@ void main() {
 
   testWidgets('mixed-up readings: 210, 1000, 900', (tester) async {
     await startApp(tester, phoneGrams: 210);
-    await scaleCheck(tester, '210', '1000', '900');
+    await runScaleCheck(tester, '210', '1000', '900');
     expect(
       find.text("These readings don't fit together. Please try again."),
       findsOneWidget,
@@ -250,7 +231,7 @@ void main() {
     await enterValue(tester, 'bill_rate', '40');
     await tapKey(tester, 'save_bill');
 
-    await scaleCheck(tester, '210', '1000', '1210');
+    await runScaleCheck(tester, '210', '1000', '1210');
     await tapKey(tester, 'result_save');
     await tapKey(tester, 'result_done');
 
@@ -280,7 +261,7 @@ void main() {
     collect();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await scaleCheck(tester, '230', '1100', '1330');
+    await runScaleCheck(tester, '230', '1100', '1330');
     collect();
     await tapKey(tester, 'skip_second_test');
     collect();

@@ -14,16 +14,25 @@ import '../widgets/keypad.dart';
 import '../widgets/scale_picture.dart';
 import '../widgets/voice_sheet.dart';
 import 'result_screen.dart';
+import '../../map/map_models.dart' show Shop;
 
 /// Scale check wizard (PRD §4, §9): step 0 = settings, then 3 readings.
 class CheckScaleScreen extends StatefulWidget {
-  const CheckScaleScreen({super.key, this.stepGrams, this.firstTest});
+  const CheckScaleScreen({
+    super.key,
+    this.stepGrams,
+    this.firstTest,
+    this.mapShop,
+  });
 
   /// Pre-filled step size (used by "Test again").
   final double? stepGrams;
 
   /// Set when this run is the second test after a RED result.
   final ScaleCheckResult? firstTest;
+
+  /// Set when started from a shop on the Trust Map.
+  final Shop? mapShop;
 
   @override
   State<CheckScaleScreen> createState() => _CheckScaleScreenState();
@@ -172,7 +181,11 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
     if (repeat == true) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => CheckScaleScreen(stepGrams: _step, firstTest: result),
+          builder: (_) => CheckScaleScreen(
+            stepGrams: _step,
+            firstTest: result,
+            mapShop: widget.mapShop,
+          ),
         ),
       );
     } else {
@@ -182,7 +195,9 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
   void _showResult(FinalVerdict verdict) {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => ResultScreen(verdict: verdict)),
+      MaterialPageRoute<void>(
+        builder: (_) => ResultScreen(verdict: verdict, mapShop: widget.mapShop),
+      ),
     );
   }
 

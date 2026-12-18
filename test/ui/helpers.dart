@@ -4,6 +4,7 @@ import 'package:sahitaul/app.dart';
 import 'package:sahitaul/app_state.dart';
 import 'package:sahitaul/data/app_store.dart';
 import 'package:sahitaul/data/models.dart';
+import 'package:sahitaul/map/map_sync.dart';
 import 'package:sahitaul/vision/digit_reader.dart';
 import 'package:sahitaul/voice/voice_input.dart';
 
@@ -14,12 +15,14 @@ Future<MemoryStore> startApp(
   VoiceInput? voice,
   DigitReaderFactory? reader,
   AppLanguage language = AppLanguage.english,
+  TrustMapServices? trustMap,
+  MemoryStore? store,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
 
-  final store = MemoryStore();
+  store ??= MemoryStore();
   store.settings['language'] = language.code;
   if (phoneGrams != null) await store.saveProfile(phoneGrams, null);
   await tester.pumpWidget(
@@ -28,6 +31,7 @@ Future<MemoryStore> startApp(
         store: store,
         voice: voice,
         digitReaderFactory: reader,
+        trustMap: trustMap,
       ),
     ),
   );
@@ -61,6 +65,26 @@ Future<void> enterValue(
 ) async {
   await tapKey(tester, tileKey);
   await typeOnKeypad(tester, digits);
+}
+
+/// Runs one scale check with the keypad (TESTING.md §5).
+Future<void> runScaleCheck(
+  WidgetTester tester,
+  String a,
+  String g,
+  String t, {
+  bool fromHome = true,
+}) async {
+  if (fromHome) {
+    await tapKey(tester, 'home_check_scale');
+    await tapKey(tester, 'scale_next'); // Start
+  }
+  await enterValue(tester, 'reading_1', a);
+  await tapKey(tester, 'scale_next');
+  await enterValue(tester, 'reading_2', g);
+  await tapKey(tester, 'scale_next');
+  await enterValue(tester, 'reading_3', t);
+  await tapKey(tester, 'scale_next'); // See result
 }
 
 /// Every piece of text currently on screen.

@@ -2,9 +2,12 @@
 // version for widget tests. Only structured rows are stored: never camera
 // frames or audio (CLAUDE.md §4.5).
 
+import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../map/map_models.dart';
 import 'models.dart';
 
 abstract class AppStore {
@@ -20,6 +23,12 @@ abstract class AppStore {
 
   Future<int> insertScaleCheck(ScaleCheckRecord check);
   Future<List<ScaleCheckRecord>> listScaleChecks({int? limit});
+
+  // Trust Map checks waiting for internet (PRD §9.11). Deleted once sent.
+  Future<int> addPendingMapCheck(MapCheckDraft draft);
+  Future<List<PendingMapCheck>> listPendingMapChecks();
+  Future<void> setPendingMapCheckTries(int id, int tries);
+  Future<void> deletePendingMapCheck(int id);
 }
 
 /// SQLite storage, schema from PRD §10.
@@ -27,7 +36,7 @@ class SqliteStore implements AppStore {
   SqliteStore._(this._db);
   final Database _db;
 
-  static const _version = 2;
+  static const _version = 3;
 
   static Future<SqliteStore> open({String name = 'sahitaul.db'}) async {
     final dir = await getDatabasesPath();
@@ -42,6 +51,8 @@ class SqliteStore implements AppStore {
             await db.execute('DROP TABLE IF EXISTS $t');
           }
           await _create(db);
+        } else if (oldVersion < 3) {
+          await _createPending(db);
         }
       },
     );
@@ -86,7 +97,53 @@ class SqliteStore implements AppStore {
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       )''');
+    await _createPending(db);
   }
+
+  /// PRD §9.11. `payload` is the JSON of a [MapCheckDraft]: readings, shop,
+  /// time and the GPS fix the server needs. Deleted as soon as it is sent.
+  static Future<void> _createPending(Database db) => db.execute('''
+      CREATE TABLE IF NOT EXISTS pending_map_checks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payload TEXT NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      )''');
+
+  @override
+  Future<int> addPendingMapCheck(MapCheckDraft draft) =>
+      _db.insert('pending_map_checks', {
+        'payload': jsonEncode(draft.toJson()),
+        'tries': 0,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      });
+
+  @override
+  Future<List<PendingMapCheck>> listPendingMapChecks() async {
+    final rows = await _db.query('pending_map_checks', orderBy: 'id');
+    return [
+      for (final r in rows)
+        PendingMapCheck(
+          id: r['id'] as int,
+          draft: MapCheckDraft.fromJson(
+            (jsonDecode(r['payload'] as String) as Map).cast<String, Object?>(),
+          ),
+          tries: r['tries'] as int,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> setPendingMapCheckTries(int id, int tries) => _db.update(
+    'pending_map_checks',
+    {'tries': tries},
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  @override
+  Future<void> deletePendingMapCheck(int id) =>
+      _db.delete('pending_map_checks', where: 'id = ?', whereArgs: [id]);
 
   @override
   Future<PhoneProfile?> loadProfile() async {
@@ -213,4 +270,33 @@ class MemoryStore implements AppStore {
   @override
   Future<List<ScaleCheckRecord>> listScaleChecks({int? limit}) async =>
       checks.take(limit ?? checks.length).toList();
+
+  final List<PendingMapCheck> pending = [];
+  int _pendingId = 0;
+
+  @override
+  Future<int> addPendingMapCheck(MapCheckDraft draft) async {
+    pending.add(PendingMapCheck(id: ++_pendingId, draft: draft, tries: 0));
+    return _pendingId;
+  }
+
+  @override
+  Future<List<PendingMapCheck>> listPendingMapChecks() async =>
+      List.of(pending);
+
+  @override
+  Future<void> setPendingMapCheckTries(int id, int tries) async {
+    final i = pending.indexWhere((p) => p.id == id);
+    if (i >= 0) {
+      pending[i] = PendingMapCheck(
+        id: id,
+        draft: pending[i].draft,
+        tries: tries,
+      );
+    }
+  }
+
+  @override
+  Future<void> deletePendingMapCheck(int id) async =>
+      pending.removeWhere((p) => p.id == id);
 }

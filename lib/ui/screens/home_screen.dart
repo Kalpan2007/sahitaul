@@ -9,6 +9,8 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'check_bill_screen.dart';
 import 'check_scale_screen.dart';
+import '../map/map_screen.dart';
+import '../map/map_widgets.dart' show MapS;
 import 'history_screen.dart';
 import 'setup_screen.dart';
 
@@ -77,6 +79,30 @@ class HomeScreen extends StatelessWidget {
               foreground: Colors.white,
               onTap: () => open(const CheckScaleScreen()),
             ),
+            if (state.mapSync != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                child: ListTile(
+                  key: const Key('home_trust_map'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  leading: const Icon(
+                    Icons.map_rounded,
+                    size: 34,
+                    color: AppColors.deepGreen,
+                  ),
+                  title: BiText(
+                    MapS.trustMap,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  subtitle: Text(MapS.trustMapHelp.of(context)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => open(const MapScreen()),
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             Row(
               children: [

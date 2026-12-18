@@ -8,13 +8,19 @@ import '../../data/models.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../../map/map_models.dart' show Shop;
+import '../map/add_to_map.dart';
+import '../map/map_widgets.dart' show MapS;
 import 'check_scale_screen.dart';
 
 /// Scale check result (PRD §4.5–4.8, §9): verdict first, then one plain
 /// sentence, then details.
 class ResultScreen extends StatefulWidget {
-  const ResultScreen({super.key, required this.verdict});
+  const ResultScreen({super.key, required this.verdict, this.mapShop});
   final FinalVerdict verdict;
+
+  /// The shop picked on the Trust Map, if the check started there.
+  final Shop? mapShop;
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -23,6 +29,8 @@ class ResultScreen extends StatefulWidget {
 class _ResultScreenState extends State<ResultScreen> {
   bool _saved = false;
   bool _saving = false;
+  bool _mapBusy = false;
+  AddToMapOutcome? _map;
 
   @override
   void initState() {
@@ -52,11 +60,27 @@ class _ResultScreenState extends State<ResultScreen> {
     });
   }
 
+  Future<void> _addToMap() async {
+    setState(() => _mapBusy = true);
+    final r = await addCheckToMap(
+      context,
+      widget.verdict,
+      shop: widget.mapShop,
+    );
+    if (!mounted) return;
+    setState(() {
+      _mapBusy = false;
+      if (r != null) _map = r;
+    });
+  }
+
   void _testAgain() {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            CheckScaleScreen(stepGrams: widget.verdict.shown.input.step),
+        builder: (_) => CheckScaleScreen(
+          stepGrams: widget.verdict.shown.input.step,
+          mapShop: widget.mapShop,
+        ),
       ),
     );
   }
@@ -125,6 +149,33 @@ class _ResultScreenState extends State<ResultScreen> {
             if (r.largeStepWarning) ...[
               const SizedBox(height: 16),
               const NoticeLine(text: ScaleCheckText.largeStep),
+            ],
+            if (AppScope.of(context).mapSync != null) ...[
+              const SizedBox(height: 16),
+              if (_map?.done != true)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('add_to_map'),
+                    onPressed: _mapBusy ? null : _addToMap,
+                    icon: const Icon(Icons.add_location_alt_rounded),
+                    label: Text(
+                      widget.mapShop == null
+                          ? MapS.addToMap.of(context)
+                          : '${MapS.addToMap.of(context)}: ${widget.mapShop!.name}',
+                    ),
+                  ),
+                ),
+              if (_map != null) ...[
+                const SizedBox(height: 8),
+                NoticeLine(
+                  key: const Key('map_message'),
+                  text: _map!.message,
+                  color: _map!.ok
+                      ? AppColors.verdictGreen
+                      : AppColors.verdictYellow,
+                ),
+              ],
             ],
             const SizedBox(height: 20),
             BiText(S.details, style: theme.textTheme.titleMedium),

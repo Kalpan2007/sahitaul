@@ -77,7 +77,7 @@ TrustLabel trustLabel(ShopStats s) {
   return TrustLabel.mixed;
 }
 
-/// "<green> of <total> checks passed" (PRD §9.2).
+/// `"<green> of <total> checks passed"` (PRD §9.2).
 String passedText(ShopStats s) => '${s.green} of ${s.total} checks passed';
 
 enum MapCheckReason {

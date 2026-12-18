@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'data/app_store.dart';
 import 'data/models.dart';
+import 'map/map_sync.dart';
 import 'vision/digit_reader.dart';
 import 'voice/voice_input.dart';
 
@@ -13,6 +14,7 @@ class AppServices {
     required this.store,
     this.voice,
     this.digitReaderFactory,
+    this.trustMap,
     DateTime Function()? clock,
   }) : now = clock ?? DateTime.now;
 
@@ -24,13 +26,23 @@ class AppServices {
   /// Creates the camera digit reader. Null hides the camera everywhere.
   final DigitReaderFactory? digitReaderFactory;
 
+  /// Null when Supabase is not configured: the map is hidden and the rest
+  /// of the app works as before (PRD §9).
+  final TrustMapServices? trustMap;
+
   final DateTime Function() now;
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.services);
+  AppState(this.services)
+    : mapSync = services.trustMap == null
+          ? null
+          : MapSync(services: services.trustMap!, store: services.store);
 
   final AppServices services;
+
+  /// Null when the Trust Map is not configured.
+  final MapSync? mapSync;
   AppStore get store => services.store;
 
   bool loaded = false;
@@ -47,6 +59,13 @@ class AppState extends ChangeNotifier {
     displayUnit = DisplayUnit.fromCode(await store.getSetting('display_unit'));
     loaded = true;
     notifyListeners();
+    mapSync?.start();
+  }
+
+  @override
+  void dispose() {
+    mapSync?.dispose();
+    super.dispose();
   }
 
   Future<void> savePhone({

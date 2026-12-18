@@ -5,6 +5,8 @@ import '../../core/bill.dart';
 import '../../data/models.dart';
 import '../i18n.dart';
 import '../theme.dart';
+import '../map/map_widgets.dart' show MapS;
+import '../map/my_map_checks.dart';
 import 'home_screen.dart' show BillTile, CheckTile;
 
 /// Two tabs: Bills (with total spent) and Scale checks (PRD §9).
@@ -14,8 +16,9 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final hasMap = state.mapSync != null;
     return DefaultTabController(
-      length: 2,
+      length: hasMap ? 3 : 2,
       child: Scaffold(
         appBar: AppBar(
           title: BiText(S.history),
@@ -26,6 +29,11 @@ class HistoryScreen extends StatelessWidget {
                 key: const Key('tab_checks'),
                 text: S.scaleChecks.of(context),
               ),
+              if (hasMap)
+                Tab(
+                  key: const Key('tab_map_checks'),
+                  text: MapS.myMapChecks.of(context),
+                ),
             ],
           ),
         ),
@@ -33,6 +41,7 @@ class HistoryScreen extends StatelessWidget {
           children: [
             _BillsTab(key: ValueKey('b${state.historyVersion}')),
             _ChecksTab(key: ValueKey('c${state.historyVersion}')),
+            if (hasMap) const MyMapChecksTab(),
           ],
         ),
       ),
