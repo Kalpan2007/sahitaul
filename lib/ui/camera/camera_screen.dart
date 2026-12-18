@@ -45,16 +45,9 @@ const _guide = NormRect(0.07, 0.26, 0.86, 0.22);
 const _minFrameGap = Duration(milliseconds: 200); // ≤ 5 frames per second
 
 class CameraReadingScreen extends StatefulWidget {
-  const CameraReadingScreen({
-    super.key,
-    required this.reader,
-    required this.kgDisplay,
-    this.onUnitChanged,
-  });
+  const CameraReadingScreen({super.key, required this.reader});
 
   final IsolateDigitReader reader;
-  final bool kgDisplay;
-  final void Function(bool kg)? onUnitChanged;
 
   @override
   State<CameraReadingScreen> createState() => _CameraReadingScreenState();
@@ -69,7 +62,6 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
   Timer? _ticker;
   Duration _lastFrameAt = -_minFrameGap;
   Size _previewArea = Size.zero;
-  late bool _kg = widget.kgDisplay;
   bool _torch = false;
   bool _starting = false;
   bool _closed = false;
@@ -196,7 +188,6 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
         ),
         rotation: rotation,
         box: box,
-        kgDisplay: _kg,
         withCrop: kDebugMode,
       );
       if (_closed) return;
@@ -243,15 +234,6 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
     }
   }
 
-  void _setUnit(bool kg) {
-    if (kg == _kg) return;
-    setState(() {
-      _kg = kg;
-      _session.restart(_clock.elapsed);
-    });
-    widget.onUnitChanged?.call(kg);
-  }
-
   Future<void> _showDebug(FrameResult r) async {
     _lastResult = r;
     final crop = r.crop;
@@ -276,7 +258,7 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
     final bytes = await channel.invokeMethod<Uint8List>('pick');
     if (bytes == null || !mounted) return;
     final gray = await _decodeGray(bytes);
-    final reading = await widget.reader.read(gray, kgDisplay: _kg);
+    final reading = await widget.reader.read(gray);
     final processed = reading.processed == null
         ? null
         : await _toImage(reading.processed!);
@@ -322,11 +304,9 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
         child: Column(
           children: [
             _TopBar(
-              kg: _kg,
               torch: _torch,
               onClose: () => Navigator.of(context).pop(),
               onTorch: _toggleTorch,
-              onUnit: _setUnit,
             ),
             Expanded(
               child: LayoutBuilder(
@@ -348,12 +328,10 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
                         left: c.maxWidth * _guide.left,
                         right: c.maxWidth * (1 - _guide.left - _guide.width),
                         top: c.maxHeight * (_guide.top + _guide.height) + 12,
-                        child: Text(
-                          _kg
-                              ? 'Fit the numbers inside the box. Scale shows kg.'
-                              : 'Fit the numbers inside the box. Scale shows grams.',
+                        child: const Text(
+                          'Fit only the numbers inside the box.',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
@@ -450,17 +428,13 @@ class _GuidePainter extends CustomPainter {
 
 class _TopBar extends StatelessWidget {
   const _TopBar({
-    required this.kg,
     required this.torch,
     required this.onClose,
     required this.onTorch,
-    required this.onUnit,
   });
-  final bool kg;
   final bool torch;
   final VoidCallback onClose;
   final VoidCallback onTorch;
-  final void Function(bool kg) onUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -476,23 +450,6 @@ class _TopBar extends StatelessWidget {
               Icons.close_rounded,
               color: Colors.white,
               size: 30,
-            ),
-          ),
-          const Spacer(),
-          SegmentedButton<bool>(
-            key: const Key('camera_unit'),
-            segments: const [
-              ButtonSegment(value: false, label: Text('g')),
-              ButtonSegment(value: true, label: Text('kg')),
-            ],
-            selected: {kg},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => onUnit(s.first),
-            style: SegmentedButton.styleFrom(
-              backgroundColor: Colors.white12,
-              foregroundColor: Colors.white,
-              selectedBackgroundColor: AppColors.marketYellow,
-              selectedForegroundColor: AppColors.ink,
             ),
           ),
           const Spacer(),

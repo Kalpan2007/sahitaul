@@ -9,7 +9,12 @@
 //
 // It prefers "unreadable" to a wrong number: anything doubtful (unsure
 // digit, missing digit, digits touching the frame, wrong number of
-// decimals) gives no value, and the user types it instead.
+// decimals, a leading zero) gives no value, and the user types it instead.
+//
+// A display seen at an angle is tilted in the picture, and read upright it
+// can lose digits at its ends ("29977" read as "299"). So the tilt is
+// measured first (estimateTilt) and a tilted image is turned level before
+// it is read.
 
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -21,16 +26,28 @@ import 'seven_segment.dart';
 /// Digits whose score is below this are "unsure" (PRD §6.2.5).
 const minDigitConfidence = 0.8;
 
-/// kg displays show 3 decimals (PRD §6.2.4).
+/// kg displays show 3 decimals (PRD §6.2.4). The display's format gives
+/// its unit: 3 decimals is kg, no decimal point is grams.
 const kgDecimals = 3;
 
 const _workHeight = 120;
 // Smallest slant first: ties keep the most upright reading.
 const _shears = [0.0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3];
 
-FrameReading readDisplay(GrayImage crop, {required bool kgDisplay}) {
+/// Tilts smaller than this are read as they are.
+const _minTiltDegrees = 3;
+
+FrameReading readDisplay(GrayImage crop) {
   final watch = Stopwatch()..start();
   final small = shrinkToHeight(crop, _workHeight);
+  final tilt = estimateTilt(small);
+  final level = tilt.abs() < _minTiltDegrees
+      ? small
+      : rotate(small, tilt.toDouble());
+  return _readLevel(level, watch);
+}
+
+FrameReading _readLevel(GrayImage small, Stopwatch watch) {
   final (img, spread) = stretchContrast(small);
   if (spread < 24) {
     return FrameReading.unreadable(
@@ -96,14 +113,15 @@ FrameReading readDisplay(GrayImage crop, {required bool kgDisplay}) {
   var problem = best.problem;
   double? grams;
   if (problem == null) {
-    if (best.digits.length > 6) {
+    if (text.length > 1 && text[0] == '0' && text[1] != '.') {
+      // Displays never show "0520": the decimal point was missed.
+      problem = 'leading zero: decimal point missed';
+    } else if (best.digits.length > 6) {
       problem = 'too many digits';
-    } else if (kgDisplay) {
+    } else if (text.contains('.')) {
       final dot = text.indexOf('.');
-      if (dot < 0) {
-        problem = 'no decimal point on a kg display';
-      } else if (text.length - dot - 1 != kgDecimals) {
-        problem = 'kg display should show $kgDecimals decimals';
+      if (text.length - dot - 1 != kgDecimals) {
+        problem = 'unknown format: a kg display shows $kgDecimals decimals';
       } else {
         final kg = double.tryParse(text);
         if (kg == null) {
@@ -112,8 +130,6 @@ FrameReading readDisplay(GrayImage crop, {required bool kgDisplay}) {
           grams = (kg * 1000 * 10).round() / 10;
         }
       }
-    } else if (text.contains('.')) {
-      problem = 'decimal point on a gram display: check the unit';
     } else {
       grams = double.tryParse(text);
     }

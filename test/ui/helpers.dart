@@ -107,8 +107,7 @@ class MissingModelReader implements DigitReader {
       throw const DigitReaderUnavailable('model file not found');
 
   @override
-  Future<FrameReading> read(GrayImage crop, {required bool kgDisplay}) =>
-      throw UnimplementedError();
+  Future<FrameReading> read(GrayImage crop) => throw UnimplementedError();
 
   @override
   Future<void> dispose() async {}

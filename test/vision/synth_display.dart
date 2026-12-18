@@ -48,6 +48,7 @@ SynthDisplay renderDisplay(
   bool kg,
   math.Random r, {
   bool hard = false,
+  double? tiltDegrees,
 }) {
   final led = r.nextDouble() < 0.4;
   final h = 36.0 + r.nextInt(60);
@@ -56,7 +57,9 @@ SynthDisplay renderDisplay(
   final g = h * (0.01 + r.nextDouble() * 0.025);
   final gap = h * (0.22 + r.nextDouble() * 0.2);
   final slant = r.nextDouble() < 0.5 ? 0.0 : r.nextDouble() * 0.2;
-  final rot = (r.nextDouble() * 2 - 1) * (hard ? 6 : 3) * math.pi / 180;
+  final rot = tiltDegrees != null
+      ? tiltDegrees * math.pi / 180
+      : (r.nextDouble() * 2 - 1) * (hard ? 6 : 3) * math.pi / 180;
   final digits = text.replaceAll('.', '');
   final pointAfter = text.contains('.') ? text.indexOf('.') - 1 : -1;
   final positions = digits.length + (r.nextDouble() < 0.5 ? r.nextInt(2) : 0);
@@ -67,7 +70,11 @@ SynthDisplay renderDisplay(
   final bezelW = h * (0.08 + r.nextDouble() * 0.1);
   final inner = bezel ? bezelW + h * 0.2 : 0.0;
   final marginX = inner + h * (0.3 + r.nextDouble() * 0.5);
-  final marginY = inner + h * (0.25 + r.nextDouble() * 0.45);
+  // A forced tilt needs room above and below for the ends of the number.
+  final tiltRoom = tiltDegrees == null
+      ? 0.0
+      : (marginX + (positions * (w + gap)) / 2) * math.sin(rot.abs());
+  final marginY = inner + tiltRoom + h * (0.25 + r.nextDouble() * 0.45);
   final width = (marginX * 2 + positions * w + (positions - 1) * gap).ceil();
   final height = (marginY * 2 + h).ceil();
 
@@ -156,12 +163,28 @@ SynthDisplay renderDisplay(
       }
       const n = ss * ss;
       var v = bg + (fg - bg) * litN / n + (ghost - bg) * ghostN / n;
-      if (bezel &&
-          (x < bezelW ||
-              y < bezelW ||
-              x >= width - bezelW ||
-              y >= height - bezelW)) {
-        v = bezelColour;
+      if (bezel && tiltDegrees == null) {
+        if (x < bezelW ||
+            y < bezelW ||
+            x >= width - bezelW ||
+            y >= height - bezelW) {
+          v = bezelColour;
+        }
+      } else if (bezel) {
+        // A tilted display tilts with its bezel; the case around it is
+        // bezel-coloured too.
+        final fx = x + 0.5 - cx;
+        final fy = y + 0.5 - cy;
+        final rx = fx * cosR - fy * sinR + cx;
+        final ry = fx * sinR + fy * cosR + cy;
+        final top = tiltRoom;
+        final bottom = height - tiltRoom;
+        if (rx < bezelW ||
+            rx >= width - bezelW ||
+            ry < top + bezelW ||
+            ry >= bottom - bezelW) {
+          v = bezelColour;
+        }
       }
       px[y * width + x] = v;
     }

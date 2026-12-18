@@ -70,8 +70,8 @@ class IsolateDigitReader implements DigitReader {
   }
 
   @override
-  Future<FrameReading> read(GrayImage crop, {required bool kgDisplay}) async {
-    final reply = await _ask(_GrayRequest(crop, kgDisplay));
+  Future<FrameReading> read(GrayImage crop) async {
+    final reply = await _ask(_GrayRequest(crop));
     if (reply is _Failure) throw StateError(reply.message);
     return (reply as FrameResult).reading;
   }
@@ -83,7 +83,6 @@ class IsolateDigitReader implements DigitReader {
     YPlane plane, {
     required int rotation,
     required NormRect box,
-    required bool kgDisplay,
     bool withCrop = false,
   }) async {
     final reply = await _ask(
@@ -94,7 +93,6 @@ class IsolateDigitReader implements DigitReader {
         plane.rowStride,
         rotation,
         box,
-        kgDisplay,
         withCrop,
       ),
     );
@@ -118,9 +116,8 @@ class IsolateDigitReader implements DigitReader {
 }
 
 class _GrayRequest {
-  const _GrayRequest(this.image, this.kg);
+  const _GrayRequest(this.image);
   final GrayImage image;
-  final bool kg;
 }
 
 class _FrameRequest {
@@ -131,13 +128,11 @@ class _FrameRequest {
     this.rowStride,
     this.rotation,
     this.box,
-    this.kg,
     this.withCrop,
   );
   final TransferableTypedData bytes;
   final int width, height, rowStride, rotation;
   final NormRect box;
-  final bool kg;
   final bool withCrop;
 }
 
@@ -156,7 +151,7 @@ void _worker(SendPort toMain) {
     Object reply;
     try {
       if (req is _GrayRequest) {
-        reply = FrameResult(readDisplay(req.image, kgDisplay: req.kg), null);
+        reply = FrameResult(readDisplay(req.image), null);
       } else if (req is _FrameRequest) {
         final plane = YPlane(
           bytes: req.bytes.materialize().asUint8List(),
@@ -165,10 +160,7 @@ void _worker(SendPort toMain) {
           rowStride: req.rowStride,
         );
         final crop = cropUpright(plane, rotation: req.rotation, box: req.box);
-        reply = FrameResult(
-          readDisplay(crop, kgDisplay: req.kg),
-          req.withCrop ? crop : null,
-        );
+        reply = FrameResult(readDisplay(crop), req.withCrop ? crop : null);
       } else {
         reply = const _Failure('unknown request');
       }

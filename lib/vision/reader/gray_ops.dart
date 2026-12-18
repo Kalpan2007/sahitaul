@@ -34,6 +34,95 @@ GrayImage shrinkToHeight(GrayImage img, int maxHeight) {
   return GrayImage(w, h, out);
 }
 
+/// Angle in whole degrees (within ±[maxDegrees]) that [rotate] needs to
+/// make the digit row level. Seven-segment digits have strong horizontal
+/// edges (top, middle and bottom segments) that line up along the row:
+/// turned by the right angle, those edges fall into the fewest, sharpest
+/// rows. Each angle is scored by the sum of squares of that row profile.
+int estimateTilt(GrayImage img, {int maxDegrees = 16}) {
+  final w = img.width;
+  final h = img.height;
+  if (w < 3 || h < 3) return 0;
+  // Vertical brightness change marks horizontal edges, for LED and LCD.
+  final grad = Int32List(w * h);
+  var maxGrad = 0;
+  for (var y = 1; y < h - 1; y++) {
+    for (var x = 0; x < w; x++) {
+      final g = (img.at(x, y + 1) - img.at(x, y - 1)).abs();
+      grad[y * w + x] = g;
+      if (g > maxGrad) maxGrad = g;
+    }
+  }
+  if (maxGrad == 0) return 0;
+  final xs = <double>[];
+  final ys = <double>[];
+  final ws = <double>[];
+  final cut = maxGrad * 0.3;
+  for (var i = 0; i < grad.length; i++) {
+    if (grad[i] < cut) continue;
+    xs.add(i % w - (w - 1) / 2);
+    ys.add(i ~/ w - (h - 1) / 2);
+    ws.add(grad[i].toDouble());
+  }
+  final reach = (math.sqrt(w * w + h * h) / 2).ceil() + 1;
+  final bins = Float64List(reach * 2 + 1);
+  var best = 0;
+  var bestScore = -1.0;
+  // Smallest angle first, so a tie keeps the image as it is.
+  for (var step = 0; step <= maxDegrees * 2; step++) {
+    final deg = step.isOdd ? (step + 1) ~/ 2 : -(step ~/ 2);
+    final a = deg * math.pi / 180;
+    final s = math.sin(a);
+    final c = math.cos(a);
+    bins.fillRange(0, bins.length, 0);
+    for (var i = 0; i < xs.length; i++) {
+      bins[(s * xs[i] + c * ys[i]).round() + reach] += ws[i];
+    }
+    var score = 0.0;
+    for (final v in bins) {
+      score += v * v;
+    }
+    if (score > bestScore * (1 + 1e-9)) {
+      bestScore = score;
+      best = deg;
+    }
+  }
+  return best;
+}
+
+/// Rotates [img] by [degrees] about its centre (bilinear, same size).
+/// Pixels from outside the image repeat its edge, so no hard border is
+/// drawn that could look like a display frame.
+GrayImage rotate(GrayImage img, double degrees) {
+  final w = img.width;
+  final h = img.height;
+  final a = degrees * math.pi / 180;
+  final cosA = math.cos(a);
+  final sinA = math.sin(a);
+  final cx = (w - 1) / 2;
+  final cy = (h - 1) / 2;
+  final out = Uint8List(w * h);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      // Where this output pixel comes from in the source.
+      final dx = x - cx;
+      final dy = y - cy;
+      final sx = (dx * cosA + dy * sinA + cx).clamp(0.0, w - 1.0);
+      final sy = (-dx * sinA + dy * cosA + cy).clamp(0.0, h - 1.0);
+      final x0 = sx.floor();
+      final y0 = sy.floor();
+      final x1 = math.min(x0 + 1, w - 1);
+      final y1 = math.min(y0 + 1, h - 1);
+      final fx = sx - x0;
+      final fy = sy - y0;
+      final top = img.at(x0, y0) * (1 - fx) + img.at(x1, y0) * fx;
+      final bottom = img.at(x0, y1) * (1 - fx) + img.at(x1, y1) * fx;
+      out[y * w + x] = (top * (1 - fy) + bottom * fy).round();
+    }
+  }
+  return GrayImage(w, h, out);
+}
+
 /// Stretches contrast so the [lowPct] and [highPct] percentiles map to
 /// 0 and 255. Returns the stretched image and the original spread.
 (GrayImage, int) stretchContrast(

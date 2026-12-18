@@ -75,9 +75,9 @@ abstract class DigitReader {
   /// Loads the model. Throws [DigitReaderUnavailable] on failure.
   Future<void> load();
 
-  /// Reads one grayscale crop of the scale display.
-  /// [kgDisplay]: the scale shows kg with 3 decimals (`1.100`), else grams.
-  Future<FrameReading> read(GrayImage crop, {required bool kgDisplay});
+  /// Reads one grayscale crop of the scale display. The unit comes from
+  /// the display: kg with 3 decimals (`1.100`), or grams with none.
+  Future<FrameReading> read(GrayImage crop);
 
   Future<void> dispose();
 }

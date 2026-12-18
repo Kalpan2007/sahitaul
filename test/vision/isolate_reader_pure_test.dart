@@ -48,7 +48,7 @@ void main() {
 
   test('reads a still image in the background isolate', () async {
     final d = renderDisplay('1.100', true, math.Random(11));
-    final got = await reader.read(d.image, kgDisplay: true);
+    final got = await reader.read(d.image);
     expect(got.text, '1.100');
     expect(got.grams, 1100);
   });
@@ -60,7 +60,6 @@ void main() {
       frame,
       rotation: 90,
       box: const NormRect(0, 0, 1, 1),
-      kgDisplay: false,
       withCrop: true,
     );
     expect(got.reading.grams, 230);
@@ -72,7 +71,7 @@ void main() {
     final shows = ['1100', '230', '5', '87'];
     final images = [for (final s in shows) renderDisplay(s, false, r).image];
     final answers = await Future.wait([
-      for (final img in images) reader.read(img, kgDisplay: false),
+      for (final img in images) reader.read(img),
     ]);
     expect([for (final a in answers) a.text], shows);
   });
@@ -80,6 +79,6 @@ void main() {
   test('read after dispose fails instead of hanging', () async {
     await reader.dispose();
     final img = renderDisplay('8', false, math.Random(14)).image;
-    expect(reader.read(img, kgDisplay: false), throwsStateError);
+    expect(reader.read(img), throwsStateError);
   });
 }
