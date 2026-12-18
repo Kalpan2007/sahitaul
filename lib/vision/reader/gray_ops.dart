@@ -1,0 +1,335 @@
+// Small grayscale / binary image operations for the display reader.
+// Pure Dart (no Flutter, no OpenCV) so it runs in tests and isolates.
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import '../digit_reader.dart';
+
+/// Shrinks [img] so its height is at most [maxHeight] (area average).
+GrayImage shrinkToHeight(GrayImage img, int maxHeight) {
+  if (img.height <= maxHeight) return img;
+  final scale = img.height / maxHeight;
+  final w = math.max(1, (img.width / scale).round());
+  final h = maxHeight;
+  final out = Uint8List(w * h);
+  for (var y = 0; y < h; y++) {
+    final y0 = (y * scale).floor();
+    final y1 = math.min(img.height, ((y + 1) * scale).ceil());
+    for (var x = 0; x < w; x++) {
+      final x0 = (x * scale).floor();
+      final x1 = math.min(img.width, ((x + 1) * scale).ceil());
+      var sum = 0;
+      var n = 0;
+      for (var yy = y0; yy < y1; yy++) {
+        final row = yy * img.width;
+        for (var xx = x0; xx < x1; xx++) {
+          sum += img.pixels[row + xx];
+          n++;
+        }
+      }
+      out[y * w + x] = n == 0 ? 0 : sum ~/ n;
+    }
+  }
+  return GrayImage(w, h, out);
+}
+
+/// Stretches contrast so the [lowPct] and [highPct] percentiles map to
+/// 0 and 255. Returns the stretched image and the original spread.
+(GrayImage, int) stretchContrast(
+  GrayImage img, {
+  double lowPct = 0.02,
+  double highPct = 0.98,
+}) {
+  final hist = List<int>.filled(256, 0);
+  for (final p in img.pixels) {
+    hist[p]++;
+  }
+  final n = img.pixels.length;
+  int percentile(double q) {
+    final target = (n * q).floor();
+    var acc = 0;
+    for (var i = 0; i < 256; i++) {
+      acc += hist[i];
+      if (acc > target) return i;
+    }
+    return 255;
+  }
+
+  final lo = percentile(lowPct);
+  final hi = percentile(highPct);
+  final spread = hi - lo;
+  if (spread <= 0) return (img, 0);
+  final lut = Uint8List(256);
+  for (var i = 0; i < 256; i++) {
+    lut[i] = ((i - lo) * 255 / spread).round().clamp(0, 255);
+  }
+  final out = Uint8List(n);
+  for (var i = 0; i < n; i++) {
+    out[i] = lut[img.pixels[i]];
+  }
+  return (GrayImage(img.width, img.height, out), spread);
+}
+
+/// Binary image: 1 = ink, 0 = background.
+class BinaryImage {
+  BinaryImage(this.width, this.height, this.bits);
+  BinaryImage.empty(this.width, this.height) : bits = Uint8List(width * height);
+
+  final int width;
+  final int height;
+  final Uint8List bits;
+
+  int at(int x, int y) => bits[y * width + x];
+
+  /// Ink outside the image counts as background.
+  int atSafe(int x, int y) {
+    if (x < 0 || y < 0 || x >= width || y >= height) return 0;
+    return bits[y * width + x];
+  }
+
+  BinaryImage copy() => BinaryImage(width, height, Uint8List.fromList(bits));
+
+  /// For the debug overlay: ink drawn black on white.
+  GrayImage toGray() {
+    final out = Uint8List(bits.length);
+    for (var i = 0; i < bits.length; i++) {
+      out[i] = bits[i] == 1 ? 0 : 255;
+    }
+    return GrayImage(width, height, out);
+  }
+}
+
+/// Adaptive threshold. A pixel is ink when it differs from the local mean,
+/// in the [polarity] direction (+1 brighter = LED, -1 darker = LCD), by
+/// more than [fraction] of the local contrast (mean to the local extreme)
+/// and by at least [minDiff] grey levels. Areas whose contrast is below
+/// [minContrast] have no ink. Being relative to the local contrast keeps
+/// the faint "ghost" segments of LCDs as background, and copes with glare.
+BinaryImage adaptiveThreshold(
+  GrayImage img, {
+  required int polarity,
+  required int window,
+  int minDiff = 20,
+  int minContrast = 60,
+  double fraction = 0.45,
+}) {
+  final w = img.width;
+  final h = img.height;
+  // Integral image with one extra row and column.
+  final stride = w + 1;
+  final integral = Int64List(stride * (h + 1));
+  for (var y = 0; y < h; y++) {
+    var rowSum = 0;
+    for (var x = 0; x < w; x++) {
+      rowSum += img.pixels[y * w + x];
+      integral[(y + 1) * stride + x + 1] =
+          integral[y * stride + x + 1] + rowSum;
+    }
+  }
+
+  // Local extreme (max for LED, min for LCD) from a grid of blocks, taken
+  // over the 3 x 3 blocks around each pixel.
+  final bs = math.max(4, window ~/ 2);
+  final bw = (w + bs - 1) ~/ bs;
+  final bh = (h + bs - 1) ~/ bs;
+  final start = polarity > 0 ? 0 : 255;
+  final block = Int32List(bw * bh)..fillRange(0, bw * bh, start);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final i = (y ~/ bs) * bw + x ~/ bs;
+      final p = img.pixels[y * w + x];
+      if (polarity > 0 ? p > block[i] : p < block[i]) block[i] = p;
+    }
+  }
+  final extreme = Int32List(bw * bh);
+  for (var by = 0; by < bh; by++) {
+    for (var bx = 0; bx < bw; bx++) {
+      var e = start;
+      for (var dy = -1; dy <= 1; dy++) {
+        final yy = by + dy;
+        if (yy < 0 || yy >= bh) continue;
+        for (var dx = -1; dx <= 1; dx++) {
+          final xx = bx + dx;
+          if (xx < 0 || xx >= bw) continue;
+          final v = block[yy * bw + xx];
+          if (polarity > 0 ? v > e : v < e) e = v;
+        }
+      }
+      extreme[by * bw + bx] = e;
+    }
+  }
+
+  final r = math.max(1, window ~/ 2);
+  final out = BinaryImage.empty(w, h);
+  for (var y = 0; y < h; y++) {
+    final y0 = math.max(0, y - r);
+    final y1 = math.min(h, y + r + 1);
+    for (var x = 0; x < w; x++) {
+      final x0 = math.max(0, x - r);
+      final x1 = math.min(w, x + r + 1);
+      final sum =
+          integral[y1 * stride + x1] -
+          integral[y0 * stride + x1] -
+          integral[y1 * stride + x0] +
+          integral[y0 * stride + x0];
+      final mean = sum / ((y1 - y0) * (x1 - x0));
+      final contrast = polarity * (extreme[(y ~/ bs) * bw + x ~/ bs] - mean);
+      if (contrast < minContrast) continue;
+      final diff = polarity * (img.pixels[y * w + x] - mean);
+      if (diff > minDiff && diff > fraction * contrast) {
+        out.bits[y * w + x] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+class Blob {
+  Blob(this.minX, this.minY, this.maxX, this.maxY, this.area, this.members);
+  int minX, minY, maxX, maxY, area;
+  final List<int> members;
+  bool touchesBorder = false;
+  int get width => maxX - minX + 1;
+  int get height => maxY - minY + 1;
+  double get centreX => (minX + maxX) / 2;
+  double get centreY => (minY + maxY) / 2;
+}
+
+/// Connected ink regions (8-connected).
+List<Blob> findBlobs(BinaryImage b) {
+  final w = b.width;
+  final h = b.height;
+  final seen = Uint8List(w * h);
+  final stack = <int>[];
+  final blobs = <Blob>[];
+  for (var start = 0; start < w * h; start++) {
+    if (b.bits[start] == 0 || seen[start] != 0) continue;
+    final blob = Blob(w, h, -1, -1, 0, <int>[]);
+    stack.add(start);
+    seen[start] = 1;
+    while (stack.isNotEmpty) {
+      final i = stack.removeLast();
+      blob.members.add(i);
+      final x = i % w;
+      final y = i ~/ w;
+      blob.area++;
+      if (x < blob.minX) blob.minX = x;
+      if (x > blob.maxX) blob.maxX = x;
+      if (y < blob.minY) blob.minY = y;
+      if (y > blob.maxY) blob.maxY = y;
+      if (x == 0 || y == 0 || x == w - 1 || y == h - 1) {
+        blob.touchesBorder = true;
+      }
+      for (var dy = -1; dy <= 1; dy++) {
+        final ny = y + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (var dx = -1; dx <= 1; dx++) {
+          final nx = x + dx;
+          if (nx < 0 || nx >= w) continue;
+          final j = ny * w + nx;
+          if (b.bits[j] == 1 && seen[j] == 0) {
+            seen[j] = 1;
+            stack.add(j);
+          }
+        }
+      }
+    }
+    blobs.add(blob);
+  }
+  return blobs;
+}
+
+/// Frame-like regions: touching the border and wider than [maxWidth] or
+/// taller than [maxHeight] (the display bezel or the case around it).
+List<Blob> frameBlobs(
+  BinaryImage b, {
+  required int maxWidth,
+  required int maxHeight,
+}) => [
+  for (final blob in findBlobs(b))
+    if (blob.touchesBorder &&
+        (blob.width > maxWidth || blob.height > maxHeight))
+      blob,
+];
+
+/// Paints [blobs] (grown by [grow] pixels) with the median grey of the
+/// rest of the image, so a dark bezel no longer dominates the contrast.
+GrayImage paintOut(GrayImage img, List<Blob> blobs, int grow) {
+  final w = img.width;
+  final h = img.height;
+  final mask = Uint8List(w * h);
+  for (final blob in blobs) {
+    for (final i in blob.members) {
+      final x = i % w;
+      final y = i ~/ w;
+      for (var dy = -grow; dy <= grow; dy++) {
+        final yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (var dx = -grow; dx <= grow; dx++) {
+          final xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          mask[yy * w + xx] = 1;
+        }
+      }
+    }
+  }
+  final hist = List<int>.filled(256, 0);
+  var n = 0;
+  for (var i = 0; i < w * h; i++) {
+    if (mask[i] == 0) {
+      hist[img.pixels[i]]++;
+      n++;
+    }
+  }
+  if (n == 0) return img;
+  var median = 0;
+  for (var acc = 0; median < 256; median++) {
+    acc += hist[median];
+    if (acc * 2 >= n) break;
+  }
+  final out = Uint8List.fromList(img.pixels);
+  for (var i = 0; i < w * h; i++) {
+    if (mask[i] == 1) out[i] = median;
+  }
+  return GrayImage(w, h, out);
+}
+
+void erase(BinaryImage b, Blob blob) {
+  for (final i in blob.members) {
+    b.bits[i] = 0;
+  }
+}
+
+/// Removes noise (smaller than [minArea]) and frame-like regions (touching
+/// the border and wider than [maxFrameWidth] or taller than
+/// [maxFrameHeight]). Edits in place. Returns how many removed frame pixels
+/// lay well inside the image: a high count means digits were joined to the
+/// display frame and removed with it.
+int removeNoiseAndFrame(
+  BinaryImage b, {
+  required int minArea,
+  required int maxFrameWidth,
+  required int maxFrameHeight,
+}) {
+  final w = b.width;
+  final h = b.height;
+  final inset = (math.min(w, h) * 0.15).round();
+  var inside = 0;
+  for (final blob in findBlobs(b)) {
+    final isNoise = blob.area < minArea;
+    final isFrame =
+        blob.touchesBorder &&
+        (blob.width > maxFrameWidth || blob.height > maxFrameHeight);
+    if (!isNoise && !isFrame) continue;
+    if (isFrame) {
+      for (final i in blob.members) {
+        final x = i % w;
+        final y = i ~/ w;
+        if (x > inset && x < w - inset && y > inset && y < h - inset) inside++;
+      }
+    }
+    erase(b, blob);
+  }
+  return inside;
+}
