@@ -79,16 +79,15 @@ the PC firewall.
 Debug builds allow plain `http` for this (`android/app/src/debug/AndroidManifest.xml`).
 Release builds are https-only, so they need a cloud project.
 
-Tip: keep the defines in a file that is **not** committed (`.env` is in
-`.gitignore`) and pass it with `--dart-define-from-file=.env.json`:
+Tip: keep the defines in `config/local.json` (git-ignored; copy from
+`config/dart_defines.example.json`) and pass it with
+`--dart-define-from-file=config/local.json`:
 
 ```json
 { "SUPABASE_URL": "http://127.0.0.1:54321", "SUPABASE_ANON_KEY": "eyJ..." }
 ```
 
-## 4. Later: push to a cloud project
-
-Only when the team decides to (for phone tests away from the PC, or the demo).
+## 4. Connect a cloud project
 
 1. Create a project in the Supabase dashboard (region: Mumbai, `ap-south-1`).
 2. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
@@ -104,13 +103,15 @@ Only when the team decides to (for phone tests away from the PC, or the demo).
 
 5. Run the server tests against it once, if you want, with
    `supabase test db --linked`. They run inside a transaction and roll back.
-6. Build the app with the cloud URL and the **publishable / anon** key from
-   **Project Settings → API Keys**:
+6. Copy `config/dart_defines.example.json` to `config/cloud.json` (git-ignored)
+   and fill in the cloud URL and **publishable** (`sb_publishable_...`) or
+   legacy `anon` key from **Project Settings → API Keys** (`supabase_flutter`
+   2.18.5 accepts both). Share `config/cloud.json` privately with teammates,
+   never through GitHub. Then run or build with:
 
    ```bash
-   flutter build apk \
-     --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co \
-     --dart-define=SUPABASE_ANON_KEY=<publishable or anon key>
+   flutter run --dart-define-from-file=config/cloud.json
+   flutter build apk --debug --dart-define-from-file=config/cloud.json
    ```
 
 7. Before a public release, also move map tiles off the public OpenStreetMap

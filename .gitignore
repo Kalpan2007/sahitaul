@@ -53,3 +53,5 @@ supabase/.branches
 supabase/.temp
 .env
 .env.json
+config/local.json
+config/cloud.json
