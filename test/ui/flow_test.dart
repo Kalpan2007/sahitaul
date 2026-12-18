@@ -296,6 +296,7 @@ void main() {
       final lower = text.toLowerCase();
       expect(lower.contains('fraud'), isFalse, reason: text);
       expect(lower.contains('cheat'), isFalse, reason: text);
+      expect(lower.contains('dishonest'), isFalse, reason: text);
     }
   });
 }
