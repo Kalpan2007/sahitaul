@@ -1,0 +1,156 @@
+[
+  {
+    "name": "no checks",
+    "input": {
+      "distinctUsers": 0,
+      "green": 0,
+      "yellow": 0,
+      "red": 0,
+      "redUsers": 0
+    },
+    "expected": {
+      "label": "NOT_ENOUGH",
+      "passedText": "0 of 0 checks passed"
+    }
+  },
+  {
+    "name": "4 users, all green",
+    "input": {
+      "distinctUsers": 4,
+      "green": 4,
+      "yellow": 0,
+      "red": 0,
+      "redUsers": 0
+    },
+    "expected": {
+      "label": "NOT_ENOUGH",
+      "passedText": "4 of 4 checks passed"
+    }
+  },
+  {
+    "name": "5 users, all green",
+    "input": {
+      "distinctUsers": 5,
+      "green": 5,
+      "yellow": 0,
+      "red": 0,
+      "redUsers": 0
+    },
+    "expected": {
+      "label": "PASSING",
+      "passedText": "5 of 5 checks passed"
+    }
+  },
+  {
+    "name": "one red user among many greens",
+    "input": {
+      "distinctUsers": 12,
+      "green": 19,
+      "yellow": 2,
+      "red": 1,
+      "redUsers": 1
+    },
+    "expected": {
+      "label": "PASSING",
+      "passedText": "19 of 22 checks passed"
+    }
+  },
+  {
+    "name": "two red users",
+    "input": {
+      "distinctUsers": 10,
+      "green": 18,
+      "yellow": 0,
+      "red": 2,
+      "redUsers": 2
+    },
+    "expected": {
+      "label": "MIXED",
+      "passedText": "18 of 20 checks passed"
+    }
+  },
+  {
+    "name": "3 red users, 30% red",
+    "input": {
+      "distinctUsers": 8,
+      "green": 7,
+      "yellow": 0,
+      "red": 3,
+      "redUsers": 3
+    },
+    "expected": {
+      "label": "DIFFERENCES",
+      "passedText": "7 of 10 checks passed"
+    }
+  },
+  {
+    "name": "3 red users, under 30% red",
+    "input": {
+      "distinctUsers": 15,
+      "green": 20,
+      "yellow": 0,
+      "red": 3,
+      "redUsers": 3
+    },
+    "expected": {
+      "label": "MIXED",
+      "passedText": "20 of 23 checks passed"
+    }
+  },
+  {
+    "name": "only yellows",
+    "input": {
+      "distinctUsers": 6,
+      "green": 0,
+      "yellow": 6,
+      "red": 0,
+      "redUsers": 0
+    },
+    "expected": {
+      "label": "MIXED",
+      "passedText": "0 of 6 checks passed"
+    }
+  },
+  {
+    "name": "4 greens and many yellows",
+    "input": {
+      "distinctUsers": 9,
+      "green": 4,
+      "yellow": 5,
+      "red": 0,
+      "redUsers": 0
+    },
+    "expected": {
+      "label": "MIXED",
+      "passedText": "4 of 9 checks passed"
+    }
+  },
+  {
+    "name": "exactly 90% green, one red user",
+    "input": {
+      "distinctUsers": 10,
+      "green": 9,
+      "yellow": 0,
+      "red": 1,
+      "redUsers": 1
+    },
+    "expected": {
+      "label": "PASSING",
+      "passedText": "9 of 10 checks passed"
+    }
+  },
+  {
+    "name": "one person, many reds",
+    "input": {
+      "distinctUsers": 6,
+      "green": 5,
+      "yellow": 0,
+      "red": 4,
+      "redUsers": 1
+    },
+    "expected": {
+      "label": "MIXED",
+      "passedText": "5 of 9 checks passed"
+    }
+  }
+]

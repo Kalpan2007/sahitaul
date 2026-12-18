@@ -1,0 +1,17 @@
+[
+  {"text": "tomato 40 rupees kilo", "expected": {"item": "tomato", "ratePerKg": 40, "unitAssumed": false}},
+  {"text": "Tamatar 40 rupaye kilo", "expected": {"item": "tamatar", "ratePerKg": 40, "unitAssumed": false}},
+  {"text": "aloo tees rupaye kilo", "expected": {"item": "aloo", "ratePerKg": 30, "unitAssumed": false}},
+  {"text": "paneer 90 rupees pav", "expected": {"item": "paneer", "ratePerKg": 360, "unitAssumed": false}},
+  {"text": "250 gram ka 30 rupaya", "expected": {"item": null, "ratePerKg": 120, "unitAssumed": false}},
+  {"text": "aadha kilo 25 rupaye", "expected": {"item": null, "ratePerKg": 50, "unitAssumed": false}},
+  {"text": "100 gram 12 rupees", "expected": {"item": null, "ratePerKg": 120, "unitAssumed": false}},
+  {"text": "bhindi do sau rupaye kilo", "expected": {"item": "bhindi", "ratePerKg": 200, "unitAssumed": false}},
+  {"text": "kaju dhai sau rupaye pav", "expected": {"item": "kaju", "ratePerKg": 1000, "unitAssumed": false}},
+  {"text": "onion 35", "expected": {"item": "onion", "ratePerKg": 35, "unitAssumed": true}},
+  {"text": "टमाटर 40 रुपये किलो", "expected": {"item": "टमाटर", "ratePerKg": 40, "unitAssumed": false}},
+  {"text": "आलू तीस रुपये किलो", "expected": {"item": "आलू", "ratePerKg": 30, "unitAssumed": false}},
+  {"text": "पनीर 90 रुपये पाव", "expected": {"item": "पनीर", "ratePerKg": 360, "unitAssumed": false}},
+  {"text": "hello how are you", "expected": {"error": "NO_PRICE_FOUND"}},
+  {"text": "", "expected": {"error": "EMPTY_INPUT"}}
+]

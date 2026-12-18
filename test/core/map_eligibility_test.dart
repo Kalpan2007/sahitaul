@@ -120,7 +120,13 @@ void main() {
         shopLng: d(['shopLng', 'shop_lng', 'shopLon', 'shop_lon']),
         accuracyM: d(['accuracyM', 'accuracy_m', 'accuracy']),
         submissionsToday:
-            (valueAt(input, ['submissionsToday', 'submissions_today']) as num?)
+            (valueAt(input, [
+                      'submissionsToday',
+                      'submissions_today',
+                      'submittedToday',
+                      'submitted_today',
+                    ])
+                    as num?)
                 ?.toInt() ??
             0,
         alreadyCountedToday:
@@ -134,7 +140,12 @@ void main() {
             false,
       );
       expect(e.eligible, valueAt(expected, ['eligible']));
-      expect(e.counted, valueAt(expected, ['counted']));
+      final expectedCounted = valueAt(expected, ['counted']);
+      if (expectedCounted != null) {
+        expect(e.counted, expectedCounted);
+      } else {
+        expect(e.counted, isFalse);
+      }
       expect(e.reason?.code, valueAt(expected, ['reason']));
       final dist = numAt(expected, ['distanceM', 'distance_m']);
       if (dist != null) expect(e.distanceM, closeTo(dist, 0.5));
