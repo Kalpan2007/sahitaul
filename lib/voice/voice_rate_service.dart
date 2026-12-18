@@ -3,8 +3,9 @@
 // Supports en-IN and hi-IN locales with partial results streaming
 
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../core/rate_parser.dart';
 
@@ -207,7 +208,7 @@ class VoiceRateService {
   }
 
   /// Handle speech recognition result
-  void _onSpeechResult(stt.SpeechToTextResult result) {
+  void _onSpeechResult(SpeechRecognitionResult result) {
     if (_disposed || !_isListening) return;
 
     final transcript = result.recognizedWords;
@@ -224,7 +225,7 @@ class VoiceRateService {
   }
 
   /// Handle speech recognition error
-  void _onSpeechError(stt.SpeechToTextError error) {
+  void _onSpeechError(SpeechRecognitionError error) {
     if (_disposed) return;
 
     _stopListeningInternal();

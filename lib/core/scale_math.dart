@@ -1,8 +1,6 @@
 // lib/core/scale_math.dart
 // Pure Dart — no Flutter imports. Formulas locked to PRD.md §2.2–2.3 and ARCHITECTURE.md §2.1.
 
-import 'dart:math';
-
 /// Immutable inputs for a scale check
 class ScaleCheckInput {
   final double P;           // phone weight with case (g), e.g. 210.0
@@ -93,7 +91,7 @@ class ScaleMath {
     final pct = ((k - 1.0) * 100).toStringAsFixed(1);
     final bStr = b.toStringAsFixed(1);
     final explanation = 'Adding your ${input.P.toStringAsFixed(0)} g phone increased the reading by '
-        '${addedWeight.toStringAsFixed(1)} g (${pct}%). Fixed offset: ${bStr} g.';
+        '${addedWeight.toStringAsFixed(1)} g ($pct%). Fixed offset: $bStr g.';
 
     return ScaleCheckResult(
       k: k,

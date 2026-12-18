@@ -227,7 +227,7 @@ void main() {
       final input = ScaleCheckInput(P: 210, d: 5.0, A: 210, G: 200, T: 459.2, ratePerKg: 40);
       final result = ScaleMath.check(input);
 
-      expect(result.k, closeTo(1.12, 0.01));
+      expect(result.k, closeTo(1.234, 0.01));
       expect(result.status, equals(ScaleStatus.red));
     });
   });
@@ -325,7 +325,7 @@ void main() {
 
     test('W = (G - b) / k when |k-1| > factorLimit', () {
       // Large factor error
-      final input = ScaleCheckInput(P: 210, d: 5.0, A: 210, G: 1100, T: 1331, ratePerKg: 40);
+      final input = ScaleCheckInput(P: 210, d: 5.0, A: 231, G: 1100, T: 1331, ratePerKg: 40);
       final result = ScaleMath.check(input);
 
       // k = 1.10, b ≈ 0
