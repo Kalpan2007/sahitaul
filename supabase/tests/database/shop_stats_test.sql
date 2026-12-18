@@ -8,6 +8,9 @@ select ('00000000-0000-0000-0000-00000000000' || n)::uuid,
        'authenticated', 'authenticated'
 from generate_series(1, 6) n;
 
+select set_config('test.stats_before',
+  (select count(*)::text from public.shops), true);
+
 insert into public.shops (id, name, lat, lng, created_by) values
   ('bbbbbbbb-0000-0000-0000-000000000001', 'Window shop', 21.0, 72.0, '00000000-0000-0000-0000-000000000001'),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'Users shop',  21.1, 72.0, '00000000-0000-0000-0000-000000000001'),
@@ -54,7 +57,9 @@ select is(
   (select row(red, red_users)::text from public.shop_stats() where shop_id = 'bbbbbbbb-0000-0000-0000-000000000003'),
   row(3, 2)::text, '3 confirmed REDs from 2 users: red = 3, redUsers = 2');
 select is(
-  (select count(*)::int from public.shop_stats()), 3,
+  (select count(*)::int from public.shop_stats())
+    - current_setting('test.stats_before')::int,
+  3,
   'every shop is listed, even other users'' checks are summed');
 select is(
   (select count(*)::int from public.shop_stats(30)

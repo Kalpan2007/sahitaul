@@ -6,6 +6,8 @@ select plan(11);
 insert into auth.users (id, aud, role) values
   ('aaaa0000-0000-0000-0000-00000000000a', 'authenticated', 'authenticated'),
   ('bbbb0000-0000-0000-0000-00000000000b', 'authenticated', 'authenticated');
+select set_config('test.shops_before',
+  (select count(*)::text from public.shops), true);
 insert into public.shops (id, name, lat, lng, created_by) values
   ('cccccccc-0000-0000-0000-000000000001', 'Shop', 21.2380, 72.8890,
    'aaaa0000-0000-0000-0000-00000000000a');
@@ -43,7 +45,10 @@ select throws_ok(
   $$ insert into public.shops (name, lat, lng, created_by)
      values ('Sneaky', 1, 1, 'bbbb0000-0000-0000-0000-00000000000b') $$,
   '42501', null, 'direct insert into shops is not allowed');
-select is((select count(*)::int from public.shops), 1,
+select is(
+  (select count(*)::int from public.shops)
+    - current_setting('test.shops_before')::int,
+  1,
   'signed-in users can read shops');
 
 -- User A deletes one own row.
