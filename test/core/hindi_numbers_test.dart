@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sahitaul/core/hindi_numbers.dart';
 
 void main() {
-  group('HindiNumbers.parse — Testing.md §3.4 table', () {
+  group('HindiNumbers.parse — TESTING.md §3.4 table', () {
     const cases = <String, double?>{
       'tees': 30,
       'तीस': 30,

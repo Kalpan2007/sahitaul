@@ -1,4 +1,4 @@
-// Testing.md §5 — widget tests with a fake store, voice and digit reader.
+// TESTING.md §5 — widget tests with a fake store, voice and digit reader.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahitaul/core/scale_check.dart';

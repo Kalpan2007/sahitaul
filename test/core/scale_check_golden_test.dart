@@ -1,7 +1,7 @@
-// Testing.md §3.1 — golden cases from tool/reference_scale_check.py.
+// TESTING.md §3.1 — golden cases from tool/reference_scale_check.py.
 //
 // The fixture file is not in the repository yet (see AUDIT.md E4). Until the
-// team adds it, this test is skipped with that reason (Testing.md §1.5).
+// team adds it, this test is skipped with that reason (TESTING.md §1.5).
 import 'dart:convert';
 import 'dart:io';
 

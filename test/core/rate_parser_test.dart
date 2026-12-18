@@ -1,5 +1,5 @@
-// Testing.md §3.4. Golden cases come from test/fixtures/rate_parser_cases.json;
-// the inline cases come from PRD §5.2 and Testing.md §5 / §7.2.
+// TESTING.md §3.4. Golden cases come from test/fixtures/rate_parser_cases.json;
+// the inline cases come from PRD §5.2 and TESTING.md §5 / §7.2.
 import 'dart:convert';
 import 'dart:io';
 
@@ -29,7 +29,7 @@ void expectRate(
 }
 
 void main() {
-  group('manual test phrases (Testing.md §7.2)', () {
+  group('manual test phrases (TESTING.md §7.2)', () {
     test('Tomato 40 rupees kilo', () {
       expectRate('Tomato 40 rupees kilo', item: 'tomato', rate: 40);
     });

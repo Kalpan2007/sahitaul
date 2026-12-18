@@ -20,7 +20,7 @@ ScaleCheckResult run(
 );
 
 void main() {
-  group('Testing.md §3.1 named cases', () {
+  group('TESTING.md §3.1 named cases', () {
     test('correct scale → GREEN, ₹0', () {
       final r = run(210, 210, 1000, 1210, rate: 40);
       expect(r.status, ScaleStatus.green);

@@ -1,4 +1,4 @@
-// Testing.md §4.3 — voting across the last 7 frame readings (PRD §6.2.3).
+// TESTING.md §4.3 — voting across the last 7 frame readings (PRD §6.2.3).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahitaul/core/stable_reading.dart';
 

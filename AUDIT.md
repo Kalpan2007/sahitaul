@@ -1,6 +1,6 @@
 # AUDIT — SahiTaul (state of `main` at commit `5979185`)
 
-Audited against `PRD.md` and `Testing.md`. All line numbers refer to commit `5979185`.
+Audited against `PRD.md` and `TESTING.md`. All line numbers refer to commit `5979185`.
 
 ---
 
@@ -11,9 +11,9 @@ Audited against `PRD.md` and `Testing.md`. All line numbers refer to commit `597
 | E1 | Flutter SDK was missing at `K:\flutter_windows_3.41.1-stable` (the folder on `PATH`). Re-installed Flutter 3.41.1 / Dart 3.11.0 at that path. | — (fixed) |
 | E2 | **`flutter test` cannot start on this machine.** `opencv_dart` → `dartcv4 2.2.2` has a native-assets build hook (`dartcv4/hook/build.dart`) that compiles OpenCV for the *host* with CMake + MSVC. Neither is installed. Even `dart test test/core` triggers it. | No test in the repo can run here until CMake + Visual Studio Build Tools (C++ workload) are installed. |
 | E3 | `ANDROID_HOME=K:\Android` does not exist. No Android SDK/NDK on this machine. | Cannot build an APK or run on a phone from this machine. |
-| E4 | **`test/fixtures/` does not exist** (no `golden_scale_cases.json`, `bill_cases.json`, `rate_parser_cases.json`, no `displays/` images). `tool/reference_scale_check.py` and `tool/train_digit_model.py` do not exist either. Not in git history. | The golden tests in `Testing.md` §3.1, §3.3, §3.4 and the digit tests in §4 cannot be run as specified. |
+| E4 | **`test/fixtures/` does not exist** (no `golden_scale_cases.json`, `bill_cases.json`, `rate_parser_cases.json`, no `displays/` images). `tool/reference_scale_check.py` and `tool/train_digit_model.py` do not exist either. Not in git history. | The golden tests in `TESTING.md` §3.1, §3.3, §3.4 and the digit tests in §4 cannot be run as specified. |
 
-Workaround used for verification: pure-Dart code (`lib/core/`) is copied into a scratch package that depends only on `package:test` and run with `dart test`. This proves the logic, but it is **not** the `flutter test` run that `Testing.md` §1.3 requires.
+Workaround used for verification: pure-Dart code (`lib/core/`) is copied into a scratch package that depends only on `package:test` and run with `dart test`. This proves the logic, but it is **not** the `flutter test` run that `TESTING.md` §1.3 requires.
 
 ### Command results
 
@@ -146,7 +146,7 @@ Traced frame by frame. **No frame ever produces a reading.** There are two indep
 2. `bill.dart`: rounding, error codes, the `1.100 kg × ₹40/kg` line.
 3. `hindi_numbers.dart`: 1–100 Latin + Devanagari, `sau` with `dedh`/`dhai`/plain multipliers.
 4. `rate_parser.dart` to the PRD §5.2 contract (`item`, `ratePerKg`, `unitAssumed`, error codes).
-5. Tests: Testing.md §3.1 cases that have known inputs, §3.2 simulation (no fixtures needed), §3.4 Hindi table, §4.3 voting. Golden-file tests load `test/fixtures/*.json` and are **skipped with a written reason until the team adds the files** (E4).
+5. Tests: TESTING.md §3.1 cases that have known inputs, §3.2 simulation (no fixtures needed), §3.4 Hindi table, §4.3 voting. Golden-file tests load `test/fixtures/*.json` and are **skipped with a written reason until the team adds the files** (E4).
 
 **P0 — typed-number flow**
 6. Remove `provider` / `permission_handler` / `path_provider`; plain `ChangeNotifier` + an inherited scope; fakeable services for widget tests.
@@ -166,7 +166,7 @@ Traced frame by frame. **No frame ever produces a reading.** There are two indep
 
 ### Needs a decision from the team
 - **E2/E3:** install CMake + Visual Studio Build Tools (C++) and the Android SDK/NDK on this machine, or run `flutter test` / builds on a teammate's machine.
-- **E4:** add `test/fixtures/*.json`, `test/fixtures/displays/*` and `tool/reference_scale_check.py`. They are referenced by PRD/Testing.md but were never committed.
+- **E4:** add `test/fixtures/*.json`, `test/fixtures/displays/*` and `tool/reference_scale_check.py`. They are referenced by PRD/TESTING.md but were never committed.
 - **Model:** retraining to the PRD contract (28×48, `blank` class) needs Python + TensorFlow and real digit crops. Until then the reader decodes digits by their segments (see §5) and does not use the existing 64×64 model.
 
 ---

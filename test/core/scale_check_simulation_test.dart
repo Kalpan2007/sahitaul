@@ -1,4 +1,4 @@
-// Testing.md §3.2 — simulated weighings with a fixed seed.
+// TESTING.md §3.2 — simulated weighings with a fixed seed.
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';

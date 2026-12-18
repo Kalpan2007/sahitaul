@@ -1,5 +1,5 @@
-// Testing.md §3.3. Golden cases come from test/fixtures/bill_cases.json;
-// the cases below come straight from PRD §5.1 and Testing.md §5.
+// TESTING.md §3.3. Golden cases come from test/fixtures/bill_cases.json;
+// the cases below come straight from PRD §5.1 and TESTING.md §5.
 import 'dart:convert';
 import 'dart:io';
 

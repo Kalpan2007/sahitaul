@@ -1,4 +1,4 @@
-// Testing.md §3.5 — fake reading streams with timestamps.
+// TESTING.md §3.5 — fake reading streams with timestamps.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sahitaul/core/live_watch.dart';
 
