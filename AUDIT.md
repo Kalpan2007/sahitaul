@@ -167,4 +167,47 @@ Traced frame by frame. **No frame ever produces a reading.** There are two indep
 ### Needs a decision from the team
 - **E2/E3:** install CMake + Visual Studio Build Tools (C++) and the Android SDK/NDK on this machine, or run `flutter test` / builds on a teammate's machine.
 - **E4:** add `test/fixtures/*.json`, `test/fixtures/displays/*` and `tool/reference_scale_check.py`. They are referenced by PRD/Testing.md but were never committed.
-- **Model:** retraining to the PRD contract (28×48, `blank` class) needs Python + TensorFlow and real digit crops. Until then the reader splits digits itself and uses the existing 64×64 model per digit.
+- **Model:** retraining to the PRD contract (28×48, `blank` class) needs Python + TensorFlow and real digit crops. Until then the reader decodes digits by their segments (see §5) and does not use the existing 64×64 model.
+
+---
+
+## 5. Status after the fixes (branch `fix/audit-and-core`)
+
+| Commit | What |
+|---|---|
+| `3fc1e0e` | This audit |
+| `b64da6a` | P0 core maths per PRD §4–5, §8: scale check, second test, bill, rate parser, Hindi numbers, Live Watch, 5-of-7 voter |
+| `aa02b6a` | P0 typed flow + new design: Setup → Bill → 3-step scale check → Result → History; keypad on every number field; 17 widget tests (TESTING §5) |
+| `199ab2a` | Voice: final words are never lost; heard text is editable, parsed, saved; Next enables (§2.1 causes 1–4) |
+| `1770f11` | Still-image digit reader (pure Dart) + synthetic display tests |
+| `e038367` | Live camera reading that captures; debug overlay and "Test with image"; old scanner removed (§2.2 causes A–F) |
+
+**Tests** (run in a copy of the project without `opencv_dart`, see E2):
+- Core + vision pure tests: 149 pass, 3 skipped (golden fixtures missing, E4).
+- Widget, voice and vision Flutter tests: 51 pass, 2 skipped (no photos in `test/fixtures/displays/` yet).
+- `flutter analyze`: no issues.
+
+**Digit reader on synthetic displays** (seeded, `test/vision/digit_reader_synth_pure_test.dart`):
+
+| Set | Exact | Confidently wrong | Unsure (keypad) | Time per frame (PC) |
+|---|---|---|---|---|
+| Normal, 400 images | 98.5% | 0 | 1.5% | avg 4 ms |
+| Hard (glare, dim, blur, ±6° tilt), 200 images | 87.0% | 0.5% (1 image) | 12.5% | avg 4 ms |
+
+Real-photo accuracy is **not measured yet**: there are no photos in `test/fixtures/displays/`. The 90% real-photo target in TESTING §4.2 is still open.
+
+**How the reader differs from PRD §6.2–6.3** (a decision for the team):
+- It does not use OpenCV or the LiteRT model. Each digit is decoded by checking which of its seven segments have ink, which gives a confidence score per digit. This is plain, deterministic code that runs in a background isolate and can be unit-tested on this machine.
+- `opencv_dart` is still in `pubspec.yaml` but nothing in `lib/` imports it any more. Its build hook is what blocks `flutter test` here (E2). Removing it would unblock local tests and shrink the APK, but it changes the locked stack.
+- The LiteRT model can be added later as a second opinion per digit, once it is retrained to the PRD contract.
+
+**Camera timing:** the PRD says "no value stable within 3 seconds → keypad". The 3 s count from the first frame where digits are seen, so time spent aiming the phone does not count. With no digits at all, it gives up after 8 s.
+
+**Not checked on a phone** (no Android SDK here, E3): the live camera path, the debug overlay, "Test with image", and speech recognition. Unit tests cover the logic underneath them: frame crop, rotation, stride, isolate replies, voting and timing, and the voice session.
+
+**Screens versus real displays:** a photo of a scale shown on a laptop screen often reads worse than a real display, because of moiré stripes, refresh flicker and glare. If laptop photos fail while real displays work, that is expected, not a bug. Use "Test with image" with a photo of a real display to check.
+
+**Not done yet**
+- Trust Map (PRD §9, new P2). It needs new packages (Supabase, a map, GPS), so it waits for the team's go-ahead.
+- Live Watch UI (now P3/P4; the core logic and its tests are done).
+- Golden fixtures and photo sets (E4).
