@@ -69,7 +69,7 @@ class _VoiceSheet extends StatefulWidget {
   State<_VoiceSheet> createState() => _VoiceSheetState();
 }
 
-class _VoiceSheetState extends State<_VoiceSheet> {
+class _VoiceSheetState extends State<_VoiceSheet> with WidgetsBindingObserver {
   final _controller = TextEditingController();
   _Phase _phase = _Phase.listening;
   String _partial = '';
@@ -79,15 +79,28 @@ class _VoiceSheetState extends State<_VoiceSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _listen();
   }
 
   @override
   void dispose() {
     _closed = true;
+    WidgetsBinding.instance.removeObserver(this);
     widget.voice.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Release the microphone when the app goes to the background. Not on
+    // `inactive`: that also fires while the permission dialog is shown.
+    final background =
+        state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    if (background && _phase == _Phase.listening) {
+      widget.voice.stop();
+    }
   }
 
   Future<void> _listen() async {
