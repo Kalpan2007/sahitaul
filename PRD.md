@@ -7,7 +7,7 @@
 | **Team** | Team Garuda |
 | **Platform** | Android, Flutter (Dart) |
 | **Event** | iQOO Builders Cup – India Edition, prototype round |
-| **Companion files** | `TESTING.md`, `test/fixtures/*.json`, `tool/reference_scale_check.py` |
+| **Companion files** | `TESTING.md`, `test/fixtures/*.json`, `tool/reference_scale_check.py`, `tool/reference_trust_map.py` |
 
 This document is written for the people and the coding agent building SahiTaul. Every rule here has a test in `TESTING.md`. If code and this document disagree, this document wins, unless the team changes it.
 
@@ -33,7 +33,10 @@ SahiTaul helps daily shoppers in India check two things at small counter scales 
 
 - Big scrap, grain and farm scales (their steps are too large for a phone test)
 - Items sold by count or dozen
-- Login, cloud sync, sharing results with shops or the public
+- Login with name, phone or email (the Trust Map uses anonymous accounts only)
+- Shop accounts, shop claiming, notifications to shops (planned as Shop Mode)
+- Area price board (Aaj Ka Bhaav), payments, rewards
+- Cloud sync of personal bills and history
 - iOS
 
 ---
@@ -47,8 +50,9 @@ Build in this order. Do not start a lower priority until the higher one passes i
 | **P0** | Scale check maths, bill maths, rate parser, keypad entry, all screens, local history | The app must work end to end with typed numbers |
 | **P1** | Voice input for rate and readings | Hands-free use at the shop |
 | **P1** | Camera digit reader (on-device) | The main AI feature |
-| **P2** | Live Watch: start-at-zero and stable-reading checks | Gives the camera a job typing cannot do |
-| **P3** | Live Watch: reading changed after it settled | Nice to have |
+| **P2** | Trust Map: shared map of customer scale checks | Turns single checks into community data, which is the business model |
+| **P3** | Live Watch: start-at-zero and stable-reading checks | Gives the camera a job typing cannot do |
+| **P4** | Live Watch: reading changed after it settled | Nice to have |
 
 ---
 
@@ -61,27 +65,33 @@ lib/
 │   ├── bill.dart
 │   ├── rate_parser.dart
 │   ├── hindi_numbers.dart
-│   └── live_watch.dart
+│   ├── live_watch.dart
+│   └── trust_map_rules.dart   (trust label, eligibility, distance)
 ├── vision/      Camera frames → digit reading (OpenCV + LiteRT)
 ├── voice/       speech_to_text wrapper → plain text
 ├── data/        SQLite (sqflite) storage
+├── map/         Trust Map: Supabase client, map screen, offline queue
 ├── ui/          Screens and widgets
 └── main.dart
 test/            Unit and widget tests
 test/fixtures/   Golden JSON files and labelled images
 integration_test/
-tool/            Reference script and model training script
+tool/            Reference scripts and model training script
+supabase/
+├── migrations/  Database tables, functions and access rules
+└── tests/database/  pgTAP tests, run with `supabase test db`
 ```
 
 **Rules**
 
 1. `lib/core/` has no Flutter, camera, voice or database code, so it can be tested in milliseconds.
 2. Every AI result (digit reading, voice text) is shown to the user and can be corrected before the maths uses it.
-3. Use only these packages unless the team agrees to add one: `camera`, `opencv_dart`, `flutter_litert`, `speech_to_text`, `sqflite`, `path`, plus Flutter's own `integration_test` and `flutter_test`.
+3. Use only these packages unless the team agrees to add one: `camera`, `opencv_dart`, `flutter_litert`, `speech_to_text`, `sqflite`, `path`, plus Flutter's own `integration_test` and `flutter_test`. For the Trust Map only: `supabase_flutter`, `flutter_map` and `geolocator`.
 4. Use Flutter's built-in `ChangeNotifier` or `ValueNotifier` for state. No extra state library.
 5. Do not use `tflite_flutter`. It is discontinued; use `flutter_litert`.
 6. Android `minSdk` is 24 (required by `flutter_litert`).
-7. No network calls from app code. Android's speech service may use the network by itself; the keypad must always work without it.
+7. Only the Trust Map uses the network. Bill check, scale check and history must work fully offline. Android's speech service may use the network by itself; the keypad must always work without it.
+8. The server never trusts the app's result. It recomputes everything from the raw readings (section 9.6).
 
 ---
 
@@ -272,21 +282,184 @@ If the model file is missing or fails to load, the app must still work through t
 
 ---
 
-## 8. Live Watch (P2, P3)
+## 8. Live Watch (P3, P4)
 
 Runs on the stream of camera readings from section 6.
 
 | Check | Priority | Rule | Message |
 |---|---|---|---|
-| Start at zero | P2 | Before goods are placed, the stable reading must be 0 for at least 1 second | *"The scale did not start at 0."* |
-| Stable reading | P2 | Only accept a reading after it has been stable for 1 second | *"Wait, the reading is still changing."* |
-| Changed after settling | P3 | After a reading is accepted, if the display changes by 2 steps or more within 3 seconds and the user did not tap "Goods changed" | *"The reading changed after it settled. Ask to weigh again."* |
+| Start at zero | P3 | Before goods are placed, the stable reading must be 0 for at least 1 second | *"The scale did not start at 0."* |
+| Stable reading | P3 | Only accept a reading after it has been stable for 1 second | *"Wait, the reading is still changing."* |
+| Changed after settling | P4 | After a reading is accepted, if the display changes by 2 steps or more within 3 seconds and the user did not tap "Goods changed" | *"The reading changed after it settled. Ask to weigh again."* |
 
 Live Watch never accuses the shop. It only asks the user to check again.
 
 ---
 
-## 9. Screens
+## 9. Trust Map (P2)
+
+### 9.1 What it is
+
+A shared map of shops, built from customers' scale checks. One check alone proves little. Many checks from different customers show a pattern, like reviews on a map, but based on measurements instead of opinions.
+
+**Wording rule:** the map shows facts, never accusations. It never says "fraud", "cheat" or "dishonest".
+
+### 9.2 Labels
+
+| Label | Colour and icon | Text on the map |
+|---|---|---|
+| `PASSING` | Green, check icon | "Passed customer checks" |
+| `MIXED` | Grey, dash icon | "Mixed results" |
+| `DIFFERENCES` | Amber, alert icon | "Recent checks found differences" |
+| `NOT_ENOUGH` | Light grey, dot | "Not enough checks yet" |
+
+Always show the icon and text as well as the colour. Under the label, show `"<green> of <total> checks passed"` and the date of the latest check.
+
+### 9.3 Which checks count
+
+Only checks from the **last 60 days** count. For each shop, the server counts:
+
+| Value | Meaning |
+|---|---|
+| `distinctUsers` | Number of different users with at least one counted check |
+| `green` | Counted GREEN checks |
+| `yellow` | Counted YELLOW checks, plus RED checks the user did not confirm with a second test |
+| `red` | Counted RED checks confirmed by a second test |
+| `redUsers` | Number of different users with at least one counted confirmed RED |
+
+### 9.4 Label rule
+
+Check in this order. Use whole-number maths, never division, so results are exact.
+
+```text
+decided = green + red
+total   = green + yellow + red
+
+1. distinctUsers < 5                                       → NOT_ENOUGH
+2. redUsers >= 3 AND decided > 0 AND red × 10 >= decided × 3 → DIFFERENCES
+3. green >= 5 AND green × 10 >= decided × 9 AND redUsers <= 1 → PASSING
+4. otherwise                                              → MIXED
+```
+
+**Why these numbers**
+- **5 different users** before any label, so one person cannot label a shop.
+- **3 different users with a confirmed RED**, and at least 30% of decided checks RED, before "differences". One angry customer, or one bad test, is never enough.
+- **One RED user is allowed** on a PASSING shop, because a single test can be wrong.
+
+Expected results: `test/fixtures/trust_label_cases.json`, made by `tool/reference_trust_map.py`.
+
+### 9.5 Who can add a check
+
+The app checks these before sending, and the server checks them again:
+
+| Rule | Value | Result if broken |
+|---|---|---|
+| GPS accuracy | 50 m or better | `GPS_NOT_ACCURATE`: *"Location is not accurate. Move near a window or outside and try again."* |
+| Distance from the shop's pin | 100 m or less | `TOO_FAR_FROM_SHOP`: *"You need to be at the shop to add a check."* |
+| Submissions per user per day | at most 20, across all shops | `DAILY_LIMIT` |
+| Counted checks per user, per shop, per day | 1 (India time) | Later checks are saved but not counted: `ALREADY_COUNTED_TODAY` |
+
+Distance is the great-circle (haversine) distance in metres. Expected results: `test/fixtures/map_eligibility_cases.json`.
+
+### 9.6 Server-side checks
+
+All writes go through one database function, `submit_map_check`, called with `supabase.rpc`. The app cannot write to the tables directly.
+
+The function:
+1. Takes the raw readings `P`, `A`, `G`, `T`, `d`, the `confirmed` flag, the shop id and the user's GPS position and accuracy.
+2. **Recomputes the status** with the same rules as section 4. Any status sent by the app is ignored.
+3. Rejects readings that fail section 4.2 validation.
+4. Applies the rules in section 9.5.
+5. Saves only the **distance** to the shop and the accuracy. **It never saves the user's own location.**
+6. Returns `{accepted, counted, reason, status}`.
+
+### 9.7 Accounts and privacy
+
+- Each phone signs in with `supabase.auth.signInAnonymously()` the first time the user opens the map. No name, phone number or email.
+- Turn on CAPTCHA protection for anonymous sign-ins in Supabase before any public release.
+- Other users never see who made a check. The map shows only totals.
+- A user can see and delete their own map checks from History.
+- Before the first upload, show once: *"Your check's readings and the shop will be shared on the map. Your name and location are never shared."* with **Share** and **Not now**.
+
+### 9.8 Adding a shop
+
+- The user taps **Add shop** while standing at it. The pin uses their current GPS position, which they can drag up to 30 m.
+- Shop name: 2 to 60 characters. Optional area or market name.
+- **Duplicates:** if a shop already exists within 30 m with a similar name (same letters after lowercasing and removing spaces and punctuation), or any shop within 10 m, show *"Is it one of these?"* first.
+- Shops added during testing are marked `is_test = true` and show a **"Test"** tag. The demo must never show made-up shops as real.
+
+### 9.9 Screens
+
+| Screen | Contents |
+|---|---|
+| **Map** | Map with shop markers (icon + colour), the user's position, **Add shop** button, and a **List** toggle that shows shops sorted by distance |
+| **Shop card** | Name, area, label, "X of Y checks passed", latest check date, **Check this shop's scale** button, and the line *"Based on customer checks with SahiTaul. Not an official inspection."* |
+| **After a scale check** | If the user is near a shop on the map: **Add to Trust Map** button, with the shop already picked |
+| **My map checks** | In History: the user's own map checks, each with delete |
+
+### 9.10 Map tiles
+
+- Use `flutter_map` with OpenStreetMap tiles for the prototype.
+- Follow the OpenStreetMap tile policy: show the attribution on the map at all times, send a User-Agent that names the app (`SahiTaul/<version>`), use the normal HTTPS tile address, keep the cache and never download tiles in bulk or for offline use.
+- Before a public release, move to a paid or self-hosted tile provider.
+
+### 9.11 Offline
+
+- If there is no internet, save the map check in a local `pending_map_checks` table and show *"Will be added when you're online."*
+- Retry when the app opens and every 5 minutes while open, up to 5 tries. Send the original check time and GPS data; the server still applies all rules.
+- The map itself needs internet. Without it, show *"Map needs internet. Your checks still work."*
+
+### 9.12 Database
+
+```sql
+create table shops (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 2 and 60),
+  area text,
+  lat double precision not null,
+  lng double precision not null,
+  is_test boolean not null default false,
+  created_by uuid not null references auth.users(id),
+  created_at timestamptz not null default now()
+);
+
+create table map_checks (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  user_id uuid not null references auth.users(id),
+  p_g real not null, a_g real not null, g_g real not null, t_g real not null,
+  step_g int not null,
+  confirmed boolean not null,
+  status text not null check (status in ('GREEN','YELLOW','RED')),
+  counted boolean not null,
+  distance_m real not null,
+  accuracy_m real not null,
+  checked_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+```
+
+- `shop_stats(window_days int default 60)` returns, for each shop, the five values in section 9.3. The app turns them into a label with the rule in 9.4.
+- **Access rules (row level security):**
+  - Anyone signed in can read `shops` and `shop_stats`.
+  - Users can read and delete **only their own** rows in `map_checks`.
+  - Nobody can insert into `map_checks` directly; only `submit_map_check` can.
+  - Shops are added through a `add_shop` function that applies section 9.8.
+
+### 9.13 Demo plan
+
+- Each team member uses their own phone and anonymous account.
+- Mark 2 or 3 real test locations as test shops, for example a kitchen scale at home or college.
+- Live on stage: one phone adds a check, and the shop's count updates on another phone.
+- Never add fake checks to make a label appear. If a shop has fewer than 5 users, it honestly shows "Not enough checks yet".
+
+### 9.14 Later, not now
+
+Shop accounts and claiming, private notice to a shop before a public "differences" label, shop replies, a Verified Shop badge, and the area price board.
+
+---
+
+## 10. Screens
 
 | Screen | Contents |
 |---|---|
@@ -303,9 +476,9 @@ Live Watch never accuses the shop. It only asks the user to check again.
 
 ---
 
-## 10. Data
+## 11. Data
 
-SQLite, stored only on the phone.
+Personal bills and checks: SQLite, stored only on the phone. Trust Map data: Supabase, see section 9.12.
 
 ```sql
 CREATE TABLE phone_profile (
@@ -340,22 +513,24 @@ CREATE TABLE scale_checks (
 
 Camera frames are never saved.
 
+Also add a local `pending_map_checks` table for the offline queue (section 9.11).
+
 ---
 
-## 11. Non-functional requirements
+## 12. Non-functional requirements
 
 | Area | Requirement |
 |---|---|
 | Speed | App opens in under 2 seconds on a mid-range phone. Camera reading shows within 1 second of pointing. |
 | Smoothness | Digit reading never blocks the UI thread. |
-| Offline | Bill check and scale check fully work in airplane mode with the keypad. |
+| Offline | Bill check and scale check fully work in airplane mode with the keypad. Only the Trust Map needs internet. |
 | Permissions | Ask for camera and microphone only when first needed. If denied, the keypad still works. |
 | Text | Simple English and Hindi. No word "fraud" or "cheat" anywhere in the app. |
 | Accessibility | Tap targets at least 48 dp. Results readable without colour. |
 
 ---
 
-## 12. Build phases and done criteria
+## 13. Build phases and done criteria
 
 | Phase | Build | Done when |
 |---|---|---|
@@ -363,13 +538,16 @@ Camera frames are never saved.
 | **2** | Screens, keypad flows, SQLite history | Widget tests §5 pass; full flow works on a real phone with typed numbers |
 | **3** | Voice input | Manual voice checks §7.2 pass |
 | **4** | Camera digit reader and model | Digit tests §4 meet their targets |
-| **5** | Live Watch (P2) | Live Watch tests §3.5 and manual checks §7.3 pass |
-| **6** | Real scale testing and demo video | Manual test sheet §7.1 filled in with real results |
+| **5** | Trust Map (P2) | Trust Map tests §3.6, §3.7, §6.1 (server), the map widget tests in §5 and manual checks §7.5 pass |
+| **6** | Live Watch (P3) | Live Watch tests §3.5 and manual checks §7.3 pass |
+| **7** | Real scale testing and demo video | Manual test sheet §7.1 filled in with real results |
 
 ---
 
-## 13. Open questions for the team
+## 14. Open questions for the team
 
 1. Which kitchen scale do we buy, and does it have a **CAL** mode to set it wrong on purpose for the demo?
 2. Do we show the bill total rounded to the nearest rupee as well as the exact amount?
 3. Which phone do we test on before the finale?
+4. Who owns the Supabase project, and is CAPTCHA set up for anonymous sign-ins?
+5. Which 2 or 3 test shop locations do we use for the map demo?
