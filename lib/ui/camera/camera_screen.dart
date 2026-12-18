@@ -440,7 +440,7 @@ class _GuidePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stable ? 5 : 3
-        ..color = stable ? AppColors.verdictGreen : AppColors.marketYellow,
+        ..color = stable ? AppColors.liveGreen : AppColors.marketYellow,
     );
   }
 

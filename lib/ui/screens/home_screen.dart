@@ -65,8 +65,8 @@ class HomeScreen extends StatelessWidget {
               title: S.checkBill,
               subtitle: S.checkBillHelp,
               icon: Icons.receipt_long_rounded,
-              background: AppColors.marketYellow,
-              foreground: AppColors.ink,
+              background: AppColors.ink,
+              foreground: Colors.white,
               onTap: () => open(const CheckBillScreen()),
             ),
             const SizedBox(height: 12),
@@ -75,8 +75,9 @@ class HomeScreen extends StatelessWidget {
               title: S.checkScale,
               subtitle: S.checkScaleHelp,
               icon: Icons.balance_rounded,
-              background: AppColors.deepGreen,
-              foreground: Colors.white,
+              background: AppColors.card,
+              foreground: AppColors.ink,
+              outlined: true,
               onTap: () => open(const CheckScaleScreen()),
             ),
             if (state.mapSync != null) ...[
@@ -133,8 +134,11 @@ class _PhoneBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppSpace.radius),
+      color: AppColors.marketYellow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpace.radius),
+        side: const BorderSide(color: AppColors.ink, width: 2),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpace.radius),
         onTap: onEdit,
@@ -142,10 +146,7 @@ class _PhoneBadge extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
           child: Row(
             children: [
-              const Icon(
-                Icons.phone_android_rounded,
-                color: AppColors.deepGreen,
-              ),
+              const Icon(Icons.phone_android_rounded, color: AppColors.ink),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -188,6 +189,7 @@ class _BigAction extends StatelessWidget {
     required this.background,
     required this.foreground,
     required this.onTap,
+    this.outlined = false,
   });
 
   final Tr title;
@@ -197,12 +199,20 @@ class _BigAction extends StatelessWidget {
   final Color foreground;
   final VoidCallback onTap;
 
+  /// 2 px ink border, for a light card on the cream ground.
+  final bool outlined;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
       color: background,
-      borderRadius: BorderRadius.circular(AppSpace.radius + 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpace.radius + 4),
+        side: outlined
+            ? const BorderSide(color: AppColors.ink, width: 2)
+            : BorderSide.none,
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpace.radius + 4),
         onTap: onTap,
