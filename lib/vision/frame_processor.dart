@@ -89,8 +89,7 @@ Future<FrameProcessorOutput> _processFrame(FrameProcessorInput input) async {
     );
 
     // Convert to grayscale using NV21 color conversion (COLOR_YUV2GRAY_NV21 = 106)
-    final grayMat = cv.Mat.empty();
-    cv.cvtColor(yuvMat, grayMat, 106);
+    final grayMat = cv.cvtColor(yuvMat, 106);
 
     // Calculate crop rectangle in pixel coordinates
     final cropX = (input.cropRect.left * input.width).round();
@@ -98,17 +97,13 @@ Future<FrameProcessorOutput> _processFrame(FrameProcessorInput input) async {
     final cropW = (input.cropRect.width * input.width).round();
     final cropH = (input.cropRect.height * input.height).round();
 
-    final cropRect = cv.Rect(cropX, cropY, cropW, cropH);
-
     // Crop to guide box region using getRectSubPix
-    // getRectSubPix(image, patchSize, center, dst)
+    // getRectSubPix(image, patchSize, center)
     // patchSize takes (int, int) tuple in dartcv4 2.2.2
-    final croppedMat = cv.Mat.empty();
-    cv.getRectSubPix(
+    final croppedMat = cv.getRectSubPix(
       grayMat,
       (cropW, cropH),
       cv.Point2f(cropX + cropW / 2.0, cropY + cropH / 2.0),
-      croppedMat,
     );
 
     // Apply rotation if needed
@@ -116,40 +111,32 @@ Future<FrameProcessorOutput> _processFrame(FrameProcessorInput input) async {
     if (input.rotation != 0) {
       final center = cv.Point2f(croppedMat.cols / 2.0, croppedMat.rows / 2.0);
       final rotMat = cv.getRotationMatrix2D(center, input.rotation.toDouble(), 1.0);
-      rotatedMat = cv.Mat.empty();
-      cv.warpAffine(
+      rotatedMat = cv.warpAffine(
         croppedMat,
-        rotatedMat,
         rotMat,
         (croppedMat.cols, croppedMat.rows),
         flags: cv.INTER_LINEAR,
       );
+      rotMat.release();
     }
 
     // Resize to model input size (64x64)
-    // resize(src, dst, dsize, fx, fy, interpolation)
+    // resize(src, dsize, {dst, fx, fy, interpolation})
     // dsize takes (int, int) tuple in dartcv4 2.2.2
-    final resizedMat = cv.Mat.empty();
-    cv.resize(
+    final resizedMat = cv.resize(
       rotatedMat,
-      resizedMat,
       (64, 64),
-      0,
-      0,
-      cv.INTER_AREA,
+      interpolation: cv.INTER_AREA,
     );
 
     // CLAHE (Contrast Limited Adaptive Histogram Equalization)
-    final claheMat = cv.Mat.empty();
     final clahe = cv.createCLAHE(clipLimit: 2.0, tileGridSize: (8, 8));
-    clahe.apply(resizedMat, claheMat);
+    final claheMat = clahe.apply(resizedMat);
 
     // Adaptive thresholding for clean binary image
-    // adaptiveThreshold(src, dst, maxValue, adaptiveMethod, thresholdType, blockSize, C)
-    final binaryMat = cv.Mat.empty();
-    cv.adaptiveThreshold(
+    // adaptiveThreshold(src, maxValue, adaptiveMethod, thresholdType, blockSize, C)
+    final binaryMat = cv.adaptiveThreshold(
       claheMat,
-      binaryMat,
       255,
       1, // ADAPTIVE_THRESH_GAUSSIAN_C
       0, // THRESH_BINARY
@@ -159,31 +146,18 @@ Future<FrameProcessorOutput> _processFrame(FrameProcessorInput input) async {
 
     // Morphological dilation to connect broken segments
     // getStructuringElement(shape, ksize) takes (int, int) tuple in dartcv4 2.2.2
-    // dilate(src, dst, kernel, anchor, iterations, borderType, borderValue)
+    // dilate(src, kernel, {dst, anchor, iterations, borderType, borderValue})
     final kernel = cv.getStructuringElement(0, (3, 3)); // MORPH_RECT = 0
-    final dilatedMat = cv.Mat.empty();
-    cv.dilate(binaryMat, dilatedMat, kernel);
+    final dilatedMat = cv.dilate(binaryMat, kernel);
 
     // Optional: Deskew using minAreaRect on largest contour
     final deskewedMat = await _deskewIfNeeded(dilatedMat);
 
     // Invert if needed (model expects white digits on black background)
-    final invertedMat = cv.Mat.empty();
-    cv.bitwiseNOT(deskewedMat, invertedMat);
+    final invertedMat = cv.bitwiseNOT(deskewedMat);
 
-    // Normalize to [0, 1] float for model input
-    // convertTo(dst, rtype, alpha, beta) - rtype is MatType enum
-    final normalizedMat = cv.Mat.empty();
-    invertedMat.convertTo(normalizedMat, cv.MatType.CV_32F, 1.0 / 255.0, 0);
-
-    // Convert to byte list for transfer
-    // reshape returns a new Mat, use dataAsFloat32List() to get Float32List
-    final reshapedMat = normalizedMat.reshape(1, 64 * 64);
-    final floatData = reshapedMat.dataAsFloat32List();
-    final outputBytes = Uint8List.fromList(
-      floatData.map((e) => (e * 255).round()).toList(),
-    );
-    reshapedMat.release();
+    // Copy byte list for transfer before releasing native Mats
+    final outputBytes = Uint8List.fromList(invertedMat.data);
 
     // Cleanup
     yuvMat.release();
@@ -197,7 +171,6 @@ Future<FrameProcessorOutput> _processFrame(FrameProcessorInput input) async {
     kernel.release();
     if (deskewedMat != dilatedMat) deskewedMat.release();
     invertedMat.release();
-    normalizedMat.release();
 
     return FrameProcessorOutput(
       processedBitmap: outputBytes,
@@ -223,7 +196,6 @@ Future<cv.Mat> _deskewIfNeeded(cv.Mat binaryMat) async {
     // Returns (contours: VecVecPoint, hierarchy: VecVec4i)
     final result = cv.findContours(binaryMat, 0, 2); // RETR_EXTERNAL=0, CHAIN_APPROX_SIMPLE=2
     final contours = result.$1; // VecVecPoint
-    final hierarchy = result.$2; // VecVec4i
 
     if (contours.size() == 0) {
       return binaryMat;
@@ -255,14 +227,13 @@ Future<cv.Mat> _deskewIfNeeded(cv.Mat binaryMat) async {
     if (angle.abs() > 2.0) {
       final center = cv.Point2f(binaryMat.cols / 2.0, binaryMat.rows / 2.0);
       final rotMat = cv.getRotationMatrix2D(center, angle, 1.0);
-      final deskewed = cv.Mat.empty();
-      cv.warpAffine(
+      final deskewed = cv.warpAffine(
         binaryMat,
-        deskewed,
         rotMat,
         (binaryMat.cols, binaryMat.rows),
         flags: cv.INTER_LINEAR,
       );
+      rotMat.release();
 
       return deskewed;
     }

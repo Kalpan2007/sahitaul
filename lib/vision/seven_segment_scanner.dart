@@ -5,7 +5,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:camera/camera.dart';
-import 'camera_scanner_view.dart';
 import 'frame_processor.dart';
 import 'ocr_inference.dart';
 import 'frame_voter.dart';

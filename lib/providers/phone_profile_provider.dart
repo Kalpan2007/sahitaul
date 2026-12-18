@@ -3,13 +3,9 @@
 
 import 'package:flutter/foundation.dart';
 import '../data/phone_profile_repository.dart';
-import '../data/bill_repository.dart';
-import '../data/scale_check_repository.dart';
 
 class PhoneProfileProvider extends ChangeNotifier {
   final PhoneProfileRepository _repository = PhoneProfileRepository();
-  final BillRepository _billRepository = BillRepository();
-  final ScaleCheckRepository _scaleCheckRepository = ScaleCheckRepository();
 
   PhoneProfile? _profile;
   bool _isLoading = false;

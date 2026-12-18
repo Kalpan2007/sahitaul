@@ -52,23 +52,19 @@ class DigitPrediction {
 }
 
 /// Isolate entry point for OCR inference
-Future<void> ocrInferenceIsolateEntry(SendPort sendPort) async {
+Future<void> ocrInferenceIsolateEntry(Map<String, dynamic> initArgs) async {
+  final sendPort = initArgs['sendPort'] as SendPort;
+  final modelBytes = initArgs['modelBytes'] as Uint8List;
+  final labels = (initArgs['labels'] as List).cast<String>();
+
   final receivePort = ReceivePort();
   sendPort.send(receivePort.sendPort);
 
-  // Load model and labels in isolate
+  // Load model in isolate from pre-loaded bytes
   CompiledModel? model;
-  List<String> labels = [];
 
   try {
-    // Load model from asset
-    final modelBuffer = await rootBundle.load('assets/models/seven_segment.tflite');
-    // flutter_litert 4.5: CompiledModel.fromBuffer takes Uint8List, no CompiledModelConfig
-    model = CompiledModel.fromBuffer(modelBuffer.buffer.asUint8List());
-
-    // Load labels
-    final labelsString = await rootBundle.loadString('assets/models/labels.txt');
-    labels = labelsString.trim().split('\n');
+    model = CompiledModel.fromBuffer(modelBytes);
   } catch (e) {
     sendPort.send({'error': 'Failed to load model: $e'});
     receivePort.close();
@@ -77,10 +73,10 @@ Future<void> ocrInferenceIsolateEntry(SendPort sendPort) async {
 
   await for (final message in receivePort) {
     if (message is OCRInferenceInput) {
-      final output = await _runInference(message, model!, labels);
+      final output = await _runInference(message, model, labels);
       sendPort.send(output);
     } else if (message == 'dispose') {
-      model?.close();
+      model.close();
       receivePort.close();
       break;
     }
@@ -99,30 +95,8 @@ Future<OCRInferenceOutput> _runInference(
       input.processedBitmap.map((b) => b / 255.0).toList(),
     );
 
-    // In flutter_litert 4.5, use input/output tensors directly
-    // Get input tensor at index 0 and set data
-    final inputTensor = model.inputTensorAt(0);
-    inputTensor.setData(inputData);
-
-    // Run inference
-    await model.run(inputTensors: [inputTensor]);
-
-    // Get output tensor at index 0 and read data
-    final outputTensor = model.outputTensorAt(0);
-    final outputData = outputTensor.dataAsFloat32List();
-
-    // Get predictions - shape should be [1, 11] for 11 classes
-    final predictions = outputData;
-
-    // Find top prediction
-    double maxConf = 0;
-    int maxIdx = 0;
-    for (int i = 0; i < predictions.length; i++) {
-      if (predictions[i] > maxConf) {
-        maxConf = predictions[i];
-        maxIdx = i;
-      }
-    }
+    // Run inference (flutter_litert 4.5.0: CompiledModel.run takes List<Float32List>)
+    model.run([inputData]);
 
     // For 7-segment display, we need to segment the display into individual digits
     // This is a simplified version - in production, use a proper segmentation approach
@@ -224,11 +198,8 @@ Future<DigitPrediction> _predictDigitInRegion(
 
   // Run inference on this region
   final inputData = Float32List.fromList(resized);
-  final inputTensor = model.inputTensorAt(0);
-  inputTensor.setData(inputData);
-  await model.run(inputTensors: [inputTensor]);
-  final outputTensor = model.outputTensorAt(0);
-  final predictions = outputTensor.dataAsFloat32List();
+  final outputs = model.run([inputData]);
+  final predictions = outputs[0];
 
   // Find best prediction
   double maxConf = 0;
@@ -282,8 +253,22 @@ class OCRInference {
   Future<void> initialize() async {
     if (_initialized) return;
 
+    final modelBuffer =
+        await rootBundle.load('assets/models/seven_segment.tflite');
+    final labelsString = await rootBundle.loadString('assets/models/labels.txt');
+    final labels = labelsString
+        .trim()
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
     _receivePort = ReceivePort();
-    _isolate = await Isolate.spawn(ocrInferenceIsolateEntry, _receivePort!.sendPort);
+    _isolate = await Isolate.spawn(ocrInferenceIsolateEntry, {
+      'sendPort': _receivePort!.sendPort,
+      'modelBytes': modelBuffer.buffer.asUint8List(),
+      'labels': labels,
+    });
 
     // Wait for the isolate to send back its send port
     final result = await _receivePort!.first;

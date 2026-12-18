@@ -5,9 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
 import 'package:camera/camera.dart';
-import 'package:flutter_litert/flutter_litert.dart' hide FrameThrottle;
-import 'package:flutter_litert/src/util/camera_overlay.dart' show rotationForFrame, CameraFrameRotation;
-import 'package:flutter_litert/src/util/frame_throttle.dart';
+import 'package:flutter_litert/flutter_litert.dart';
 
 /// Camera scanner view with guide box for 7-segment display
 class CameraScannerView extends StatefulWidget {
@@ -124,22 +122,6 @@ class _CameraScannerViewState extends State<CameraScannerView> {
     });
   }
 
-  /// Convert DeviceOrientation to degrees (0, 90, 180, 270)
-  int _deviceOrientationToDegrees(DeviceOrientation? orientation) {
-    switch (orientation) {
-      case DeviceOrientation.portraitUp:
-        return 0;
-      case DeviceOrientation.landscapeRight:
-        return 90;
-      case DeviceOrientation.portraitDown:
-        return 180;
-      case DeviceOrientation.landscapeLeft:
-        return 270;
-      default:
-        return 0; // Default to portrait
-    }
-  }
-
   Rect _calculateGuideRect(CameraImage image) {
     // Image dimensions (accounting for rotation)
     final isLandscape = _sensorOrientation == 90 || _sensorOrientation == 270;
@@ -250,11 +232,6 @@ class _GuideBoxPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.greenAccent
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke;
-
     final cornerPaint = Paint()
       ..color = Colors.greenAccent
       ..strokeWidth = 6
@@ -345,6 +322,6 @@ class _TorchButton extends StatelessWidget {
         onPressed: onToggle,
         tooltip: isOn ? 'Turn off torch' : 'Turn on torch',
       ),
-    }
+    );
   }
 }

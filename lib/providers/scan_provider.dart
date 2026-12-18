@@ -22,7 +22,7 @@ class ScanProvider extends ChangeNotifier {
 
   // Frame voter state (stabilized weight)
   double? _stabilizedWeight;
-  List<double> _recentFrames = [];
+  final List<double> _recentFrames = [];
   static const int _maxFrames = 5;
 
   // Getters
@@ -72,9 +72,15 @@ class ScanProvider extends ChangeNotifier {
   }
 
   /// Initialize voice service
-  Future<void> initializeVoice({String locale = 'en-IN'}) async {
-    _voiceService = VoiceRateService();
-    await _voiceService!.initialize(locale: locale);
+  Future<bool> initializeVoice({String locale = 'en-IN'}) async {
+    try {
+      _voiceService = VoiceRateService();
+      await _voiceService!.initialize(locale: locale);
+      return true;
+    } catch (e) {
+      debugPrint('Voice initialization error: $e');
+      return false;
+    }
   }
 
   /// Start voice listening
