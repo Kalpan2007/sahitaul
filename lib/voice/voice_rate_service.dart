@@ -17,7 +17,7 @@ sealed class VoiceRateEvent {
 /// Partial transcript received during listening
 class VoiceRatePartial extends VoiceRateEvent {
   final String transcript;
-  final ParsedRate? parsed;
+  final RateParseResult? parsed;
 
   const VoiceRatePartial({required this.transcript, this.parsed});
 }
@@ -25,7 +25,7 @@ class VoiceRatePartial extends VoiceRateEvent {
 /// Final result when listening completes successfully
 class VoiceRateResult extends VoiceRateEvent {
   final String transcript;
-  final ParsedRate parsed;
+  final RateParseResult parsed;
 
   const VoiceRateResult({required this.transcript, required this.parsed});
 }

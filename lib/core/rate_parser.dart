@@ -1,257 +1,237 @@
-// lib/core/rate_parser.dart
-// Pure Dart — no Flutter imports. Logic per PRD.md §2.4 and ARCHITECTURE.md §2.2.
+// Rate parser and spoken-reading parser. Pure Dart: no Flutter imports.
+// PRD §5.2 (rate phrases) and §7 (spoken readings in the scale check).
 
-import 'dart:math';
+import 'hindi_numbers.dart';
 
-/// Parsed rate & weight result from voice dictation
-class ParsedRate {
-  final String item;        // normalized item name (e.g., "tomato")
-  final double ratePerKg;   // ₹ per 1000g
-  final double weightGrams; // extracted weight in grams (e.g., 500.0)
-  final bool hasWeight;     // true if weight was in transcript
+enum RateParseError {
+  emptyInput('EMPTY_INPUT'),
+  noPriceFound('NO_PRICE_FOUND');
 
-  const ParsedRate({
-    required this.item,
-    required this.ratePerKg,
-    this.weightGrams = 0,
-    this.hasWeight = false,
+  const RateParseError(this.code);
+  final String code;
+
+  String get message => switch (this) {
+    RateParseError.emptyInput => 'Nothing was heard. Please try again.',
+    RateParseError.noPriceFound =>
+      "Couldn't find a price. Say it like "
+          '"Tomato 40 rupees kilo".',
+  };
+}
+
+class RateParseResult {
+  /// What was bought, e.g. `tomato`. Null when no words came before the price.
+  final String? item;
+
+  /// Price for 1,000 g.
+  final double? ratePerKg;
+
+  /// True when no unit word was heard and 1 kg was assumed. The UI asks
+  /// "Per kg?".
+  final bool unitAssumed;
+
+  final RateParseError? error;
+
+  /// The rupee amount that was heard, and the grams it was for.
+  final double? price;
+  final double? unitGrams;
+
+  const RateParseResult._({
+    this.item,
+    this.ratePerKg,
+    this.unitAssumed = false,
+    this.error,
+    this.price,
+    this.unitGrams,
   });
+
+  const RateParseResult._error(RateParseError e) : this._(error: e);
+
+  bool get isValid => error == null;
 }
 
-/// Voice rate & weight autofill parser for English, Hinglish, and Devanagari transcripts
 class RateParser {
-  // Known items glossary (PRD §2.4, ARCHITECTURE §2.2 + Indian market items)
-  static const Map<String, String> _itemAliases = {
-    'tomato': 'tomato', 'tomatoes': 'tomato', 'tamatar': 'tomato', 'टमाटर': 'tomato',
-    'potato': 'potato', 'potatoes': 'potato', 'aloo': 'potato', 'alu': 'potato', 'आलू': 'potato',
-    'onion': 'onion', 'onions': 'onion', 'pyaz': 'onion', 'pyaaz': 'onion', 'प्याज': 'onion', 'प्याज़': 'onion',
-    'paneer': 'paneer', 'पनीर': 'paneer',
-    'apple': 'apple', 'apples': 'apple', 'seb': 'apple', 'सेब': 'apple',
-    'banana': 'banana', 'bananas': 'banana', 'kela': 'banana', 'केला': 'banana',
-    'sugar': 'sugar', 'chini': 'sugar', 'चीनी': 'sugar',
-    'dal': 'dal', 'lentil': 'dal', 'lentils': 'dal', 'दाल': 'dal',
-    'rice': 'rice', 'chawal': 'rice', 'चावल': 'rice',
-    'bhindi': 'bhindi', 'okra': 'bhindi', 'ladyfinger': 'bhindi',
-    'gobhi': 'gobhi', 'gobi': 'gobhi', 'cauliflower': 'gobhi',
-    'matar': 'matar', 'peas': 'matar',
-    'gajar': 'gajar', 'carrot': 'gajar', 'carrots': 'gajar',
-    'mirch': 'mirch', 'chilli': 'mirch', 'chili': 'mirch',
-    'nimbu': 'nimbu', 'lemon': 'nimbu',
-    'adrak': 'adrak', 'ginger': 'adrak',
-    'lahsun': 'lahsun', 'garlic': 'lahsun',
-    'palak': 'palak', 'spinach': 'palak',
-    'mango': 'mango', 'mangoes': 'mango', 'aam': 'mango',
-    'grapes': 'grapes', 'angoor': 'grapes',
-    'atta': 'atta', 'flour': 'atta',
-    'oil': 'oil', 'tel': 'oil',
-    'milk': 'milk', 'doodh': 'milk',
-    'chicken': 'chicken', 'mutton': 'mutton', 'fish': 'fish',
-    'mithai': 'mithai', 'sweets': 'mithai',
+  RateParser._();
+
+  static const _currency = {
+    '₹', 'rs', 'rupees', 'rupee', 'rupaye', 'rupaya', 'rupay', 'rupye', //
+    'rupiya', 'rupiye', 'rupe', 'रुपये', 'रुपया', 'रुपए', 'रुपय', 'रु',
   };
 
-  // Hindi number words -> integer (ARCHITECTURE §2.2)
-  static const Map<String, int> _hindiNumbers = {
-    'ek': 1, 'do': 2, 'teen': 3, 'char': 4, 'chaar': 4, 'paanch': 5, 'panch': 5,
-    'chhah': 6, 'chhe': 6, 'saat': 7, 'aath': 8, 'nau': 9, 'das': 10,
-    'gyarah': 11, 'barah': 12, 'terah': 13, 'chaudah': 14, 'pandrah': 15,
-    'solah': 16, 'satrah': 17, 'atharah': 18, 'unnis': 19, 'bees': 20,
-    'tees': 30, 'chalis': 40, 'chaalis': 40, 'pachas': 50, 'saath': 60,
-    'sattar': 70, 'assi': 80, 'nabbe': 90, 'sau': 100,
-    'hazaar': 1000, 'lakh': 100000,
+  /// Currency marks written before the number (`₹40`, `rs 40`).
+  static const _prefixCurrency = {'₹', 'rs', 'रु'};
+
+  static const _gramWords = {'gram', 'grams', 'g', 'gm', 'gms', 'gr', 'ग्राम'};
+  static const _kiloWords = {
+    'kilo', 'kilos', 'kg', 'kgs', 'kilogram', 'kilograms', 'किलो', //
+    'किलोग्राम',
+  };
+  static const _halfWords = {'aadha', 'adha', 'aadhaa', 'आधा', 'half'};
+  static const _quarterWords = {'pav', 'paav', 'pao', 'pau', 'पाव'};
+
+  /// Words dropped from the end of the item, e.g. "tamatar ka bhav".
+  static const _itemFillers = {
+    'ka', 'ke', 'ki', 'का', 'के', 'की', 'rate', 'bhav', 'bhaav', 'भाव', //
+    'daam', 'दाम', 'is', 'at', 'for', 'per', 'the', 'price', '/',
   };
 
-  // Devanagari digits -> ASCII
-  static const Map<String, int> _devanagariDigits = {
-    '०': 0, '१': 1, '२': 2, '३': 3, '४': 4,
-    '५': 5, '६': 6, '७': 7, '८': 8, '९': 9,
-  };
+  /// Parses a rate phrase such as "Aloo tees rupaye kilo".
+  static RateParseResult parse(String text) {
+    final tokens = HindiNumbers.tokenize(text);
+    if (tokens.isEmpty) {
+      return const RateParseResult._error(RateParseError.emptyInput);
+    }
 
-  /// Normalize Devanagari digits and dictation synonyms before parsing
-  static String _normalizeTranscript(String transcript) {
-    var s = transcript.toLowerCase().trim();
-    _devanagariDigits.forEach((dev, ascii) {
-      s = s.replaceAll(dev, ascii.toString());
-    });
-    // Normalize common dictation unit variants
-    s = s
-        .replaceAll(RegExp(r'\bkilograms?\b'), 'kg')
-        .replaceAll(RegExp(r'\bkilos\b'), 'kilo')
-        .replaceAll(RegExp(r'\bkgs\b'), 'kg')
-        .replaceAll(RegExp(r'\bgrams?\b'), 'gram')
-        .replaceAll(RegExp(r'\bgms?\b'), 'gram')
-        .replaceAll('किलोग्राम', 'किलो');
-    return s;
+    final numbers = HindiNumbers.findAll(tokens);
+    final units = _findUnits(tokens, numbers);
+    final unitNumberStarts = {
+      for (final u in units)
+        if (u.numberSpan != null) u.numberSpan!.start,
+    };
+    final candidates = numbers
+        .where((n) => !unitNumberStarts.contains(n.start))
+        .toList();
+
+    final price = _findPrice(tokens, candidates);
+    if (price == null) {
+      return const RateParseResult._error(RateParseError.noPriceFound);
+    }
+
+    _Unit? unit;
+    var best = 1 << 30;
+    for (final u in units) {
+      final distance = u.start >= price.end
+          ? u.start - price.end
+          : price.start - u.end;
+      if (distance < best) {
+        best = distance;
+        unit = u;
+      }
+    }
+    final unitGrams = unit?.grams ?? 1000;
+
+    return RateParseResult._(
+      item: _item(tokens, numbers, units),
+      ratePerKg: price.value * 1000 / unitGrams,
+      unitAssumed: unit == null,
+      price: price.value,
+      unitGrams: unitGrams,
+    );
   }
 
-  /// Parse a transcript string into structured item, rate, and weight data
-  static ParsedRate parse(String transcript) {
-    final asciiText = _normalizeTranscript(transcript);
-
-    double? ratePerKg;
-    double? weightGrams;
-    bool hasWeight = false;
-
-    // 1. Pattern: "₹40/kg" or "40 rupees per kilo" or "४० रुपये किलो"
-    final ratePerKgRegex = RegExp(
-      r'(?:₹|rs\.?)?\s*(\d+(?:\.\d+)?)\s*(?:rupees?|rupaye?|rupaya|rupay|rs\.?|₹|रुपये|रुपए|रुपया)?\s*(?:per|/|for|का|ka)?\s*(kilo|kg|k|किलो)(?=\s|$|[.,!?])|(?:₹|rs\.?)\s*(\d+(?:\.\d+)?)\s*(?:per|/)?\s*(kilo|kg|k|किलो)(?=\s|$|[.,!?])',
-      caseSensitive: false,
-      unicode: true,
-    );
-    final m1 = ratePerKgRegex.firstMatch(asciiText);
-    if (m1 != null) {
-      final numStr = m1.group(1) ?? m1.group(3);
-      if (numStr != null) {
-        ratePerKg = double.parse(numStr);
+  static List<_Unit> _findUnits(List<String> tokens, List<NumberSpan> numbers) {
+    final units = <_Unit>[];
+    final used = <int>{};
+    for (final n in numbers) {
+      if (n.end < tokens.length && _gramWords.contains(tokens[n.end])) {
+        units.add(_Unit(n.start, n.end + 1, n.value, n));
+        used.addAll([for (var i = n.start; i <= n.end; i++) i]);
       }
     }
-
-    // 2. Pattern: "X rupees for 500g / aadha / pav / paav / 250g / 100g / <N> gram"
-    final rateForWeightRegex = RegExp(
-      r'(?:₹|rs\.?)?\s*(\d+(?:\.\d+)?)\s*(?:rupees?|rupaye?|rupaya|rupay|rs\.?|₹|रुपये|रुपए|रुपया)\s*(?:for|per|/|in)?\s*(?:(aadha|half|आधा)\s*(?:kilo|kg|किलो)?|(pav|paav|pao|पाव)|(\d+(?:\.\d+)?)\s*(?:gram|g|ग्राम)(?=\s|$|[.,!?]))',
-      caseSensitive: false,
-      unicode: true,
-    );
-    final m2 = rateForWeightRegex.firstMatch(asciiText);
-    if (m2 != null && ratePerKg == null) {
-      final rate = double.parse(m2.group(1)!);
-      if (m2.group(2) != null) {
-        weightGrams = 500;
-      } else if (m2.group(3) != null) {
-        weightGrams = 250;
-      } else if (m2.group(4) != null) {
-        weightGrams = double.parse(m2.group(4)!);
-      }
-      if (weightGrams != null && weightGrams > 0) {
-        ratePerKg = rate * (1000.0 / weightGrams);
-        hasWeight = true;
+    for (var i = 0; i < tokens.length; i++) {
+      if (used.contains(i)) continue;
+      final t = tokens[i];
+      final nextIsKilo =
+          i + 1 < tokens.length && _kiloWords.contains(tokens[i + 1]);
+      if (_halfWords.contains(t)) {
+        units.add(_Unit(i, nextIsKilo ? i + 2 : i + 1, 500));
+        if (nextIsKilo) used.add(i + 1);
+      } else if (_quarterWords.contains(t)) {
+        units.add(_Unit(i, nextIsKilo ? i + 2 : i + 1, 250));
+        if (nextIsKilo) used.add(i + 1);
+      } else if (_kiloWords.contains(t)) {
+        units.add(_Unit(i, i + 1, 1000));
       }
     }
+    units.sort((a, b) => a.start.compareTo(b.start));
+    return units;
+  }
 
-    // 2b. Pattern: "<N> gram ka <rate> rupaya"
-    if (ratePerKg == null) {
-      final weightFirstRegex = RegExp(
-        r'(\d+(?:\.\d+)?)\s*(?:gram|g|ग्राम)\s*(?:ka|ke|ki|for|का)?\s*(?:₹|rs\.?)?\s*(\d+(?:\.\d+)?)\s*(?:rupees?|rupaye?|rupaya|rupay|rs\.?|₹|रुपये|रुपए|रुपया)?',
-        caseSensitive: false,
-        unicode: true,
-      );
-      final m2b = weightFirstRegex.firstMatch(asciiText);
-      if (m2b != null) {
-        weightGrams = double.parse(m2b.group(1)!);
-        final rate = double.parse(m2b.group(2)!);
-        if (weightGrams > 0) {
-          ratePerKg = rate * (1000.0 / weightGrams);
-          hasWeight = true;
-        }
+  static NumberSpan? _findPrice(List<String> tokens, List<NumberSpan> nums) {
+    NumberSpan? endingAt(int i) {
+      for (final n in nums) {
+        if (n.end == i) return n;
       }
+      return null;
     }
 
-    // 3. Extract standalone weight if not already captured (e.g. "500 gram tamatar 40 rs kilo" or "1.5 kg")
-    if (!hasWeight) {
-      final gramWeightMatch = RegExp(
-        r'(\d+(?:\.\d+)?)\s*(?:gram|g|ग्राम)(?=\s|$|[.,!?])',
-        caseSensitive: false,
-        unicode: true,
-      ).firstMatch(asciiText);
-      if (gramWeightMatch != null) {
-        weightGrams = double.parse(gramWeightMatch.group(1)!);
-        hasWeight = weightGrams > 0;
-      } else {
-        // Check "<N> kg/kilo" ONLY when not preceded by currency (rupees/rs/₹)
-        final kgWeightMatch = RegExp(
-          r'(?<!₹\s*)(?<!rs\.?\s*)(\d+(?:\.\d+)?)\s*(?:kg|kilo|किलो)(?=\s|$|[.,!?])',
-          caseSensitive: false,
-          unicode: true,
-        ).firstMatch(asciiText);
-        if (kgWeightMatch != null) {
-          // Make sure this match isn't the same token as ratePerKg
-          final candidate = double.parse(kgWeightMatch.group(1)!);
-          final beforeMatch = asciiText.substring(0, kgWeightMatch.start);
-          final isCurrencyBefore = RegExp(
-            r'(?:rupees?|rupaye?|rupaya|rs\.?|₹|रुपये)\s*$',
-            caseSensitive: false,
-            unicode: true,
-          ).hasMatch(beforeMatch);
-          if (!isCurrencyBefore && candidate > 0 && candidate <= 20) {
-            // Heuristic: if ratePerKg already found or phrase has no currency for this number, treat <=20 kg as weight
-            if (ratePerKg != null || !asciiText.contains('rupee') && !asciiText.contains('rupay') && !asciiText.contains('rs') && !asciiText.contains('₹')) {
-              weightGrams = candidate * 1000.0;
-              hasWeight = true;
-            }
-          }
-        } else if (RegExp(r'\b(aadha|half)\s*(kilo|kg)?\b').hasMatch(asciiText)) {
-          weightGrams = 500;
-          hasWeight = true;
-        } else if (RegExp(r'\b(pav|paav|pao)\b').hasMatch(asciiText)) {
-          weightGrams = 250;
-          hasWeight = true;
-        } else if (RegExp(r'\bdedh\b').hasMatch(asciiText)) {
-          weightGrams = 1500;
-          hasWeight = true;
-        } else if (RegExp(r'\bdhai\b').hasMatch(asciiText)) {
-          weightGrams = 2500;
-          hasWeight = true;
-        }
+    NumberSpan? startingAt(int i) {
+      for (final n in nums) {
+        if (n.start == i) return n;
       }
+      return null;
     }
 
-    // 4. Fallback: look for Hindi number words for rate
-    if (ratePerKg == null) {
-      final sortedEntries = _hindiNumbers.entries.toList()
-        ..sort((a, b) => b.key.length.compareTo(a.key.length));
-      for (final entry in sortedEntries) {
-        final wordMatch =
-            RegExp(r'\b' + RegExp.escape(entry.key) + r'\b').firstMatch(asciiText);
-        if (wordMatch != null) {
-          final idx = wordMatch.start;
-          final start = max(0, idx - 12);
-          final end = min(asciiText.length, idx + entry.key.length + 12);
-          final context = asciiText.substring(start, end);
-          if (context.contains('rupee') ||
-              context.contains('rupay') ||
-              context.contains('rs') ||
-              context.contains('₹') ||
-              context.contains('kilo') ||
-              context.contains('kg')) {
-            ratePerKg = entry.value.toDouble();
-            break;
-          }
-        }
-      }
+    for (var i = 0; i < tokens.length; i++) {
+      if (!_currency.contains(tokens[i])) continue;
+      final before = endingAt(i);
+      final after = startingAt(i + 1);
+      final found = _prefixCurrency.contains(tokens[i])
+          ? (after ?? before)
+          : (before ?? after);
+      if (found != null) return found;
     }
+    return nums.isEmpty ? null : nums.last;
+  }
 
-    // 4b. Fallback: "<number> rupees/rs/₹" without unit -> assume per kg
-    if (ratePerKg == null) {
-      final currencyOnlyMatch = RegExp(
-        r'(?:₹|rs\.?)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:rupees?|rupaye?|rupaya|rupay|rs\.?|₹|रुपये|रुपए|रुपया)',
-        caseSensitive: false,
-        unicode: true,
-      ).firstMatch(asciiText);
-      if (currencyOnlyMatch != null) {
-        final numStr = currencyOnlyMatch.group(1) ?? currencyOnlyMatch.group(2);
-        if (numStr != null) {
-          ratePerKg = double.parse(numStr);
-        }
-      }
+  static String? _item(
+    List<String> tokens,
+    List<NumberSpan> numbers,
+    List<_Unit> units,
+  ) {
+    var stop = tokens.length;
+    if (numbers.isNotEmpty) stop = numbers.first.start;
+    if (units.isNotEmpty && units.first.start < stop) stop = units.first.start;
+    final words = tokens
+        .sublist(0, stop)
+        .where((t) => !_currency.contains(t))
+        .toList();
+    while (words.isNotEmpty && _itemFillers.contains(words.last)) {
+      words.removeLast();
     }
-
-    // 5. Extract item name (preserving Unicode/Devanagari characters)
-    String item = 'unknown';
-    final words = asciiText.split(RegExp(r'\s+'));
-    for (final w in words) {
-      final clean = w.replaceAll(RegExp(r'''[.,!?;:"'()₹/]'''), '');
-      if (_itemAliases.containsKey(clean)) {
-        item = _itemAliases[clean]!;
-        break;
-      }
-    }
-
-    ratePerKg ??= 0.0;
-
-    return ParsedRate(
-      item: item,
-      ratePerKg: ratePerKg,
-      weightGrams: weightGrams ?? 0,
-      hasWeight: hasWeight,
-    );
+    return words.isEmpty ? null : words.join(' ');
   }
 }
+
+class _Unit {
+  final int start;
+  final int end;
+  final double grams;
+  final NumberSpan? numberSpan;
+  const _Unit(this.start, this.end, this.grams, [this.numberSpan]);
+}
+
+/// Parses a spoken scale reading into grams, e.g. "two thirty" → 230,
+/// "do sau tees" → 230, "1.1 kilo" → 1100. Returns null if no number was heard.
+double? parseSpokenReading(String text) {
+  final tokens = HindiNumbers.tokenize(text);
+  if (tokens.isEmpty) return null;
+  final hasKilo = tokens.any(RateParser._kiloWords.contains);
+  final hasGram = tokens.any(RateParser._gramWords.contains);
+
+  final spans = HindiNumbers.findAll(tokens);
+  if (spans.isEmpty) {
+    if (hasKilo) {
+      if (tokens.any(RateParser._halfWords.contains)) return 500;
+      if (tokens.any(RateParser._quarterWords.contains)) return 250;
+      for (final t in tokens) {
+        if (t == 'dedh' || t == 'डेढ़' || t == 'डेढ') return 1500;
+        if (t == 'dhai' || t == 'ढाई') return 2500;
+      }
+    }
+    return null;
+  }
+
+  var value = spans.first.value;
+  // "two thirty" → 230, "twelve fifty" → 1250.
+  if (spans.length >= 2 &&
+      spans[0].end == spans[1].start &&
+      _isWholeBelow100(spans[0].value) &&
+      _isWholeBelow100(spans[1].value) &&
+      spans[1].value >= 10) {
+    value = spans[0].value * 100 + spans[1].value;
+  }
+  if (hasKilo && !hasGram && value < 100) value *= 1000;
+  return value;
+}
+
+bool _isWholeBelow100(double v) => v >= 1 && v < 100 && v == v.roundToDouble();

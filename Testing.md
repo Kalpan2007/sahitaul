@@ -60,6 +60,8 @@ How to prove that SahiTaul works. Every rule in `PRD.md` has a test here.
 | Phone weight 50 g | `PHONE_WEIGHT_OUT_OF_RANGE` |
 | A reading of 0 | `READING_NOT_POSITIVE` |
 
+> **Skipped until the fixtures exist (2026-12-18):** `scale_check_golden_test.dart`, the golden group in `bill_test.dart` and the golden group in `rate_parser_test.dart` skip themselves when their JSON file is missing. `test/fixtures/` and `tool/reference_scale_check.py` are not in the repository yet (see `AUDIT.md` E4). The tests run automatically once the files are added. Until then, the named cases from the tables in this section are tested inline.
+
 ### 3.2 Scale check — simulation test
 
 **File:** `test/core/scale_check_simulation_test.dart`

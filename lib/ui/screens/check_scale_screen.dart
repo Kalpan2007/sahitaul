@@ -590,24 +590,8 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
                         onError: (_) {},
                         onDone: () {
                           final transcript = scanProvider.lastTranscript;
-                          if (transcript.isNotEmpty) {
-                            final parsed = RateParser.parse(transcript);
-                            final weightMatch = RegExp(
-                              r'(\d+(?:\.\d+)?)\s*(?:grams?|g|kg|kilo)',
-                            ).firstMatch(transcript.toLowerCase());
-                            if (weightMatch != null) {
-                              double weight =
-                                  double.parse(weightMatch.group(1)!);
-                              if (transcript.toLowerCase().contains('kg') ||
-                                  transcript.toLowerCase().contains('kilo')) {
-                                weight *= 1000;
-                              }
-                              onVoiceResult(weight);
-                            } else if (parsed.ratePerKg > 0 &&
-                                parsed.hasWeight) {
-                              onVoiceResult(parsed.weightGrams);
-                            }
-                          }
+                          final grams = parseSpokenReading(transcript);
+                          if (grams != null) onVoiceResult(grams);
                         },
                       );
                     },

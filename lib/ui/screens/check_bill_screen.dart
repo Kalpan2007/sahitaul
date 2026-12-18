@@ -62,19 +62,16 @@ class _CheckBillScreenState extends State<CheckBillScreen> {
     });
   }
 
-  void _onVoiceRateParsed(ParsedRate parsed) {
+  void _onVoiceRateParsed(RateParseResult parsed) {
     setState(() {
-      if (parsed.ratePerKg > 0) {
-        _ratePerKg = parsed.ratePerKg;
+      final rate = parsed.ratePerKg;
+      if (rate != null && rate > 0) {
+        _ratePerKg = rate;
       }
-      if (parsed.hasWeight && parsed.weightGrams > 0) {
-        _scannedWeight = parsed.weightGrams;
-      }
-      if (parsed.item != 'unknown') {
-        final formatted =
-            parsed.item[0].toUpperCase() + parsed.item.substring(1);
-        _itemName = formatted;
-        _itemController.text = formatted;
+      final item = parsed.item;
+      if (item != null && item.isNotEmpty) {
+        _itemName = item;
+        _itemController.text = item;
       }
     });
   }
@@ -475,7 +472,7 @@ class _CheckBillScreenState extends State<CheckBillScreen> {
                             if (scanProvider.lastParsedRate != null) ...[
                               const SizedBox(height: 4),
                               Text(
-                                'Parsed: ${scanProvider.lastParsedRate!.item} @ ₹${scanProvider.lastParsedRate!.ratePerKg.toStringAsFixed(0)}/kg',
+                                'Parsed: ${scanProvider.lastParsedRate!.item} @ ₹${(scanProvider.lastParsedRate!.ratePerKg ?? 0).toStringAsFixed(0)}/kg',
                                 style: AppTheme.labelMedium.copyWith(
                                   color: AppTheme.primaryGreen,
                                 ),

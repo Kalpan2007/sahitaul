@@ -16,7 +16,7 @@ class ScanProvider extends ChangeNotifier {
   // Voice state
   VoiceRateService? _voiceService;
   Stream<String>? _voiceStream;
-  ParsedRate? _lastParsedRate;
+  RateParseResult? _lastParsedRate;
   String _lastTranscript = '';
   bool _isListening = false;
 
@@ -31,7 +31,7 @@ class ScanProvider extends ChangeNotifier {
   bool get isCameraInitialized => _isCameraInitialized;
   bool get isTorchOn => _isTorchOn;
 
-  ParsedRate? get lastParsedRate => _lastParsedRate;
+  RateParseResult? get lastParsedRate => _lastParsedRate;
   String get lastTranscript => _lastTranscript;
   bool get isListening => _isListening;
 
