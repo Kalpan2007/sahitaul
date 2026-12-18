@@ -1,464 +1,200 @@
-// lib/ui/screens/setup_screen.dart
-// First launch & settings screen
-
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../providers/phone_profile_provider.dart';
-import '../../utils/app_theme.dart';
-import '../../ui/widgets/numeric_keypad.dart';
-import 'home_screen.dart';
 
+import '../../app_state.dart';
+import '../../core/scale_check.dart';
+import '../../data/models.dart';
+import '../i18n.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../widgets/keypad.dart';
+
+/// First launch and "edit phone weight" (PRD §5.3, §9).
 class SetupScreen extends StatefulWidget {
-  static const routeName = '/setup';
+  const SetupScreen({super.key, this.editing = false});
 
-  const SetupScreen({super.key});
+  /// True when opened from Home to change the phone weight.
+  final bool editing;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
 }
 
 class _SetupScreenState extends State<SetupScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _weightController = TextEditingController();
-  final _labelController = TextEditingController();
-  String _selectedLanguage = 'en-IN';
-  bool _isSaving = false;
-
-  static const List<({String code, String label})> _languageOptions = [
-    (code: 'en-IN', label: 'English'),
-    (code: 'hi-IN', label: 'हिन्दी'),
-    (code: 'bn-IN', label: 'En / हिं'),
-  ];
+  final _note = TextEditingController();
+  int? _weight;
+  AppLanguage _language = AppLanguage.both;
+  bool _saving = false;
+  bool _loadedFromState = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final provider = context.read<PhoneProfileProvider>();
-      if (!provider.hasProfile) {
-        await provider.loadProfile();
-      }
-      if (!mounted) return;
-      if (provider.profile != null) {
-        if (!Navigator.canPop(context)) {
-          Navigator.pushReplacementNamed(context, HomeScreen.routeName);
-          return;
-        }
-        setState(() {
-          _weightController.text =
-              provider.profile!.weightGrams.toStringAsFixed(1);
-          _labelController.text = provider.profile!.deviceLabel ?? '';
-          _selectedLanguage = provider.profile!.languageCode;
-        });
-      }
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadedFromState) return;
+    _loadedFromState = true;
+    final state = AppScope.read(context);
+    _weight = state.profile?.weightGrams;
+    _note.text = state.profile?.note ?? '';
+    _language = state.language;
   }
 
   @override
   void dispose() {
-    _weightController.dispose();
-    _labelController.dispose();
+    _note.dispose();
     super.dispose();
   }
 
-  Future<void> _openWeightKeypad() async {
-    final result = await NumericKeypadBottomSheet.show(
-      context,
-      title: 'Phone Weight',
-      initialValue: _weightController.text,
-      allowDecimal: true,
-      maxDecimalPlaces: 1,
-      maxIntegerDigits: 3,
-      label: 'Phone Weight (g)',
-      hint: 'e.g., 210',
-      onNumberChanged: (value) {},
-      onConfirm: (value) {},
-    );
-
-    if (result != null && mounted) {
-      setState(() {
-        _weightController.text = result.toStringAsFixed(1);
-      });
-      if (result >= 100 && result <= 400) {
-        final provider = context.read<PhoneProfileProvider>();
-        await provider.saveProfile(
-          weightGrams: result,
-          deviceLabel: _labelController.text.trim().isEmpty
-              ? null
-              : _labelController.text.trim(),
-          languageCode: _selectedLanguage,
-        );
-      }
+  static String? validatePhoneWeight(double v) {
+    if (v != v.roundToDouble()) return 'Use whole grams, like 210.';
+    if (v < minPhoneWeight || v > maxPhoneWeight) {
+      return 'Phone weight must be between 100 g and 400 g.';
     }
+    return null;
   }
 
-  Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    final weight = double.tryParse(_weightController.text) ?? 0;
-    if (weight <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your phone weight first'),
-          backgroundColor: AppTheme.dangerRed,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isSaving = true);
-
-    final provider = context.read<PhoneProfileProvider>();
-    final success = await provider.saveProfile(
-      weightGrams: weight,
-      deviceLabel: _labelController.text.trim().isEmpty
-          ? null
-          : _labelController.text.trim(),
-      languageCode: _selectedLanguage,
+  Future<void> _typeWeight() async {
+    final v = await showKeypad(
+      context,
+      title: S.phoneWeight,
+      helper: S.phoneWeightHelp,
+      suffix: 'g',
+      initial: _weight?.toDouble(),
+      allowDecimal: false,
+      maxIntegerDigits: 3,
+      validate: validatePhoneWeight,
     );
+    if (v != null) setState(() => _weight = v.round());
+  }
 
+  Future<void> _save() async {
+    final w = _weight;
+    if (w == null) return;
+    setState(() => _saving = true);
+    final note = _note.text.trim();
+    await AppScope.read(context).savePhone(
+      weightGrams: w,
+      note: note.isEmpty ? null : note,
+      language: _language,
+    );
     if (!mounted) return;
-    setState(() => _isSaving = false);
-
-    if (success) {
-      Navigator.pushReplacementNamed(context, HomeScreen.routeName);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(provider.error ?? 'Failed to save profile'),
-          backgroundColor: AppTheme.dangerRed,
-        ),
-      );
-    }
+    if (widget.editing) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasWeight = _weightController.text.isNotEmpty;
-
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppTheme.surfaceGrey,
+      appBar: widget.editing ? AppBar(title: BiText(S.phoneWeight)) : null,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTheme.spacingL,
-            vertical: AppTheme.spacingL,
-          ),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          children: [
+            if (!widget.editing) ...[
+              const SizedBox(height: 8),
+              const _Logo(),
+              const SizedBox(height: 12),
+              Text(
+                'SahiTaul',
+                style: theme.textTheme.displaySmall?.copyWith(
+                  color: AppColors.deepGreen,
+                ),
+              ),
+              Text(
+                'सही तौल',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: AppColors.deepGreenLight,
+                ),
+              ),
+              const SizedBox(height: 4),
+              BiText(
+                S.tagline,
+                style: theme.textTheme.bodyLarge,
+                color: AppColors.inkMuted,
+              ),
+              const SizedBox(height: 24),
+            ],
+            BiText(S.phoneWeight, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 4),
+            BiText(
+              S.phoneWeightHelp,
+              style: theme.textTheme.bodyMedium,
+              color: AppColors.inkMuted,
+            ),
+            const SizedBox(height: 12),
+            ValueTile(
+              key: const Key('phone_weight_tile'),
+              label: S.phoneWeight,
+              value: _weight == null ? null : '$_weight g',
+              highlight: _weight == null,
+              onTap: _typeWeight,
+            ),
+            const SizedBox(height: 12),
+            NoticeLine(
+              text: S.coverReminder.en,
+              icon: Icons.phone_android_rounded,
+              color: AppColors.deepGreen,
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              key: const Key('phone_note'),
+              controller: _note,
+              maxLength: 40,
+              decoration: InputDecoration(
+                labelText: S.note.of(context),
+                hintText: 'Blue cover',
+              ),
+            ),
+            const SizedBox(height: 12),
+            BiText(S.language, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                const SizedBox(height: AppTheme.spacingM),
-
-                // Onboarding Header
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(AppTheme.spacingM),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryGreen.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-                    ),
-                    child: const Icon(
-                      Icons.scale_rounded,
-                      size: 44,
-                      color: AppTheme.primaryGreen,
-                    ),
+                for (final (lang, label) in [
+                  (AppLanguage.english, 'English'),
+                  (AppLanguage.hindi, 'हिन्दी'),
+                  (AppLanguage.both, 'Both · दोनों'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _language == lang,
+                    onSelected: (_) => setState(() => _language = lang),
                   ),
-                ),
-                const SizedBox(height: AppTheme.spacingM),
-                Text(
-                  'SahiTaul · सही तौल',
-                  style: AppTheme.headlineLarge.copyWith(fontSize: 28),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppTheme.spacingXS),
-                Text(
-                  'Set up your phone weight to verify any scale',
-                  style: AppTheme.bodyMedium.copyWith(
-                    color: AppTheme.textSecondary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-
-                const SizedBox(height: AppTheme.spacingXL),
-
-                // Phone Weight Card
-                _buildSectionCard(
-                  title: 'Phone Weight (with case)',
-                  subtitle:
-                      'Weigh your phone with its cover on a known-accurate scale',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Material(
-                        color: AppTheme.surfaceGrey,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                        child: InkWell(
-                          onTap: _openWeightKeypad,
-                          borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppTheme.spacingL,
-                              vertical: AppTheme.spacingL,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusL),
-                              border: Border.all(
-                                color: hasWeight
-                                    ? AppTheme.primaryGreen.withValues(alpha: 0.5)
-                                    : AppTheme.borderColor,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      hasWeight
-                                          ? '${_weightController.text} g'
-                                          : 'Tap to enter',
-                                      style: AppTheme.monospaceLarge.copyWith(
-                                        fontSize: hasWeight ? 38 : 24,
-                                        color: hasWeight
-                                            ? AppTheme.textPrimary
-                                            : AppTheme.textSecondary,
-                                      ),
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: AppTheme.spacingM),
-                                Container(
-                                  padding:
-                                      const EdgeInsets.all(AppTheme.spacingS),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primaryGreen
-                                        .withValues(alpha: 0.12),
-                                    borderRadius:
-                                        BorderRadius.circular(AppTheme.radiusM),
-                                  ),
-                                  child: const Icon(
-                                    Icons.dialpad_rounded,
-                                    color: AppTheme.primaryGreen,
-                                    size: 22,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppTheme.spacingS),
-                      Text(
-                        'Typical phone + cover: 170 – 250 g',
-                        style: AppTheme.bodySmall,
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppTheme.spacingM),
-
-                // Device Label Card
-                _buildSectionCard(
-                  title: 'Device Label (Optional)',
-                  subtitle: 'e.g., "Pixel + Silicone Case"',
-                  child: TextFormField(
-                    controller: _labelController,
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      hintText: 'My Phone + Case',
-                      prefixIcon: const Icon(
-                        Icons.smartphone_rounded,
-                        color: AppTheme.textSecondary,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                        borderSide:
-                            const BorderSide(color: AppTheme.borderColor),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                        borderSide:
-                            const BorderSide(color: AppTheme.borderColor),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                        borderSide: const BorderSide(
-                          color: AppTheme.primaryGreen,
-                          width: 2,
-                        ),
-                      ),
-                      filled: true,
-                      fillColor: AppTheme.surfaceGrey,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppTheme.spacingM,
-                        vertical: AppTheme.spacingM,
-                      ),
-                    ),
-                    maxLength: 50,
-                  ),
-                ),
-
-                const SizedBox(height: AppTheme.spacingM),
-
-                // Segmented Language Selector
-                _buildSectionCard(
-                  title: 'Language',
-                  subtitle: 'Choose display & voice language',
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceGrey,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                      border: Border.all(color: AppTheme.borderColor),
-                    ),
-                    child: Row(
-                      children: _languageOptions.map((option) {
-                        final isSelected = _selectedLanguage == option.code;
-                        return Expanded(
-                          child: GestureDetector(
-                            onTap: () =>
-                                setState(() => _selectedLanguage = option.code),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12,
-                                horizontal: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppTheme.primaryGreen
-                                    : Colors.transparent,
-                                borderRadius:
-                                    BorderRadius.circular(AppTheme.radiusS),
-                              ),
-                              child: Text(
-                                option.label,
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.labelLarge.copyWith(
-                                  color: isSelected
-                                      ? Colors.white
-                                      : AppTheme.textPrimary,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: AppTheme.spacingM),
-
-                // Subtle Reminder Card
-                Container(
-                  padding: const EdgeInsets.all(AppTheme.spacingM),
-                  decoration: BoxDecoration(
-                    color: AppTheme.warningAmber.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                    border: Border.all(
-                      color: AppTheme.warningAmber.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
-                        color: AppTheme.warningAmberDark,
-                        size: 22,
-                      ),
-                      const SizedBox(width: AppTheme.spacingM),
-                      Expanded(
-                        child: Text(
-                          'Re-calibrate if you change your phone cover or attach any accessory.',
-                          style: AppTheme.bodyMedium.copyWith(
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppTheme.spacingXL),
-
-                // Save Button
-                SizedBox(
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _isSaving ? null : _saveProfile,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryGreen,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Text(
-                            'Save & Continue',
-                            style: AppTheme.titleMedium.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                  ),
-                ),
-
-                const SizedBox(height: AppTheme.spacingL),
               ],
             ),
-          ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: BottomAction(
+        child: MainButton(
+          key: const Key('setup_save'),
+          label: widget.editing ? S.save : S.saveAndStart,
+          onPressed: _weight == null || _saving ? null : _save,
         ),
       ),
     );
   }
+}
 
-  Widget _buildSectionCard({
-    required String title,
-    required String subtitle,
-    required Widget child,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        border: Border.all(color: AppTheme.borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AppTheme.titleMedium),
-          const SizedBox(height: 2),
-          Text(subtitle, style: AppTheme.bodySmall),
-          const SizedBox(height: AppTheme.spacingM),
-          child,
-        ],
+class _Logo extends StatelessWidget {
+  const _Logo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: 72,
+        height: 72,
+        decoration: BoxDecoration(
+          color: AppColors.marketYellow,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: const Icon(
+          Icons.scale_rounded,
+          size: 42,
+          color: AppColors.deepGreen,
+        ),
       ),
     );
   }

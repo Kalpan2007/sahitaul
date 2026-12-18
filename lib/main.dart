@@ -1,37 +1,13 @@
-// lib/main.dart
-// SahiTaul (सही तौल) - Offline scale and bill checker
+// SahiTaul (सही तौल) — checks a shop's scale and bill, offline.
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'providers/phone_profile_provider.dart';
-import 'providers/scan_provider.dart';
-import 'app_router.dart';
-import 'utils/app_theme.dart' show lightTheme, darkTheme;
-import 'ui/screens/setup_screen.dart';
 
-void main() {
-  runApp(const SahiTaulApp());
-}
+import 'app.dart';
+import 'app_state.dart';
+import 'data/app_store.dart';
 
-class SahiTaulApp extends StatelessWidget {
-  const SahiTaulApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => PhoneProfileProvider()),
-        ChangeNotifierProvider(create: (_) => ScanProvider()),
-      ],
-      child: MaterialApp(
-        title: 'SahiTaul (सही तौल)',
-        debugShowCheckedModeBanner: false,
-        theme: lightTheme,
-        darkTheme: darkTheme,
-        themeMode: ThemeMode.light,
-        onGenerateRoute: AppRouter.generateRoute,
-        initialRoute: SetupScreen.routeName,
-      ),
-    );
-  }
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await SqliteStore.open();
+  runApp(SahiTaulApp(services: AppServices(store: store)));
 }
