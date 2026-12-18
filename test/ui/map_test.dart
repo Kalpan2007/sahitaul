@@ -316,6 +316,57 @@ void main() {
     expect(rig.repo.submitted, isEmpty);
   });
 
+  testWidgets(
+    'pick shop: shows shops within 100 m nearest first, lets user choose another',
+    (tester) async {
+      final rig = MapRig(
+        shops: [
+          shopOnMap('farther', dLat: north(50)),
+          shopOnMap('near', dLat: north(10)),
+          shopOnMap('outside', dLat: north(150)),
+        ],
+      );
+      rig.store.settings[MapSync.consentKey] = '1';
+      await rig.start(tester);
+      await greenCheck(tester);
+      await tapKey(tester, 'add_to_map');
+
+      expect(find.byKey(const Key('pick_shop_dialog')), findsOneWidget);
+      expect(find.byKey(const Key('pick_near')), findsOneWidget);
+      expect(find.byKey(const Key('pick_farther')), findsOneWidget);
+      expect(find.byKey(const Key('pick_outside')), findsNothing);
+
+      // Nearest first.
+      final nearY = tester.getTopLeft(find.byKey(const Key('pick_near'))).dy;
+      final fartherY = tester
+          .getTopLeft(find.byKey(const Key('pick_farther')))
+          .dy;
+      expect(nearY, lessThan(fartherY));
+
+      // Nearest pre-selected.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('pick_near')),
+          matching: find.byIcon(Icons.radio_button_checked_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('pick_farther')),
+          matching: find.byIcon(Icons.radio_button_off_rounded),
+        ),
+        findsOneWidget,
+      );
+
+      // Choose the other shop and confirm.
+      await tapKey(tester, 'pick_farther');
+      await tapKey(tester, 'add_check_confirm');
+      expect(rig.repo.submitted.single.shopId, 'farther');
+      expect(find.text('Added to the Trust Map.'), findsOneWidget);
+    },
+  );
+
   testWidgets('poor GPS accuracy sends nothing', (tester) async {
     final rig = MapRig(
       shops: [shopOnMap('p')],
