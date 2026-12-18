@@ -19,29 +19,29 @@ ThemeData get darkTheme => new_theme.darkTheme;
 @Deprecated('Use Theme.of(context).extension<AppThemeExtension>()')
 class AppTheme {
   // Color palette (deprecated — use AppThemeExtension.colors)
-  static const Color primaryGreen = Color(0xFF2E7D32);
-  static const Color primaryGreenLight = Color(0xFF4CAF50);
-  static const Color primaryGreenDark = Color(0xFF1B5E20);
+  static const Color primaryGreen = Color(0xFF16A34A);
+  static const Color primaryGreenLight = Color(0xFF22C55E);
+  static const Color primaryGreenDark = Color(0xFF15803D);
 
-  static const Color warningAmber = Color(0xFFF57F17);
-  static const Color warningAmberLight = Color(0xFFFFB300);
-  static const Color warningAmberDark = Color(0xFFE65100);
+  static const Color warningAmber = Color(0xFFD97706);
+  static const Color warningAmberLight = Color(0xFFF59E0B);
+  static const Color warningAmberDark = Color(0xFFB45309);
 
-  static const Color dangerRed = Color(0xFFC62828);
-  static const Color dangerRedLight = Color(0xFFEF5350);
-  static const Color dangerRedDark = Color(0xFFB71C1C);
+  static const Color dangerRed = Color(0xFFDC2626);
+  static const Color dangerRedLight = Color(0xFFEF4444);
+  static const Color dangerRedDark = Color(0xFFB91C1C);
 
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color surfaceGrey = Color(0xFFF5F5F5);
-  static const Color surfaceDark = Color(0xFF121212);
+  static const Color surfaceGrey = Color(0xFFF8FAFC);
+  static const Color surfaceDark = Color(0xFF0F172A);
 
-  static const Color textPrimary = Color(0xFF212121);
-  static const Color textSecondary = Color(0xFF757575);
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textSecondary = Color(0xFF475569);
   static const Color textOnPrimary = Color(0xFFFFFFFF);
-  static const Color textOnSurface = Color(0xFF212121);
+  static const Color textOnSurface = Color(0xFF0F172A);
 
-  static const Color borderColor = Color(0xFFE0E0E0);
-  static const Color dividerColor = Color(0xFFBDBDBD);
+  static const Color borderColor = Color(0xFFE2E8F0);
+  static const Color dividerColor = Color(0xFFCBD5E1);
 
   // Spacing (deprecated — use AppSpacing from lib/ui/theme/app_spacing.dart)
   static const double spacingXS = 4.0;

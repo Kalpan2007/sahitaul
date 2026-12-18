@@ -2,17 +2,16 @@
 // 3-Step Guided Wizard for Scale Check
 
 import 'package:flutter/material.dart';
-import 'package:camera/camera.dart';
 import 'package:provider/provider.dart';
 import '../../providers/phone_profile_provider.dart';
 import '../../providers/scan_provider.dart';
-import '../../data/scale_check_repository.dart';
-import '../../core/scale_math.dart' show ScaleCheckInput, ScaleCheckResult, ScaleMath, ScaleStatus;
+import '../../core/scale_math.dart'
+    show ScaleCheckInput, ScaleCheckResult, ScaleMath, ScaleStatus;
 import '../../core/rate_parser.dart';
 import '../../utils/app_theme.dart';
 import '../../ui/widgets/numeric_keypad.dart';
+import '../../ui/widgets/camera_scanner_view.dart';
 import '../../ui/widgets/scale_check_diagrams.dart';
-import '../../ui/widgets/scale_status_banner.dart' as ui_banner show ScaleStatus, ScaleStatusBanner, ScaleStatusChip, mapToUiStatus;
 import 'result_screen.dart';
 
 class CheckScaleScreen extends StatefulWidget {
@@ -25,8 +24,6 @@ class CheckScaleScreen extends StatefulWidget {
 }
 
 class _CheckScaleScreenState extends State<CheckScaleScreen> {
-  final ScaleCheckRepository _repository = ScaleCheckRepository();
-
   // Step 0: Pre-check
   double _stepSize = 5; // 1, 2, 5, 10, 20
 
@@ -49,15 +46,14 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
   final List<double> _stepSizes = [1, 2, 5, 10, 20];
 
-  // Input methods per step
-  // Step 1 (A): Voice primary + keypad
-  // Step 2 (G): Camera primary + keypad
-  // Step 3 (T): Voice primary + keypad
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final profileProvider = context.read<PhoneProfileProvider>();
+      if (!profileProvider.hasProfile) {
+        profileProvider.loadProfile();
+      }
       final scanProvider = context.read<ScanProvider>();
       scanProvider.initializeCameras();
       scanProvider.initializeVoice();
@@ -71,14 +67,16 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
     if (!profileProvider.hasProfile) {
       return Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 16),
-              Text('Loading profile...', style: AppTheme.bodyMedium),
-            ],
+        body: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text('Loading profile...', style: AppTheme.bodyMedium),
+              ],
+            ),
           ),
         ),
       );
@@ -96,22 +94,26 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
         iconTheme: const IconThemeData(color: Colors.white),
         automaticallyImplyLeading: _currentStep > 0,
       ),
-      body: Column(
-        children: [
-          // Step indicator
-          _buildStepIndicator(),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Step indicator
+            _buildStepIndicator(),
 
-          // Content
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppTheme.spacingL),
-              child: _buildStepContent(profileProvider, scanProvider),
+            // Scrollable step content
+            Expanded(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.all(16),
+                child: _buildStepContent(profileProvider, scanProvider),
+              ),
             ),
-          ),
 
-          // Navigation
-          _buildNavigation(),
-        ],
+            // Bottom navigation bar
+            _buildNavigation(),
+          ],
+        ),
       ),
     );
   }
@@ -126,78 +128,95 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
     return Container(
       color: AppTheme.surfaceWhite,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppTheme.spacingL,
-        vertical: AppTheme.spacingM,
-      ),
-      child: Row(
-        children: steps.asMap().entries.map((entry) {
-          final index = entry.key;
-          final step = entry.value;
-          final stepNumber = step['number'] as int;
-          final isActive = _currentStep >= stepNumber;
-          final isCurrent = _currentStep == stepNumber;
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: steps.map((step) {
+              final stepNumber = step['number'] as int;
+              final isDone = _currentStep > stepNumber;
+              final isCurrent = _currentStep == stepNumber;
+              final isActive = _currentStep >= stepNumber;
 
-          return Expanded(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: isActive ? AppTheme.primaryGreen : AppTheme.surfaceGrey,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isCurrent ? AppTheme.primaryGreen : AppTheme.borderColor,
-                            width: isCurrent ? 3 : 1,
-                          ),
+              return Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? AppTheme.primaryGreen
+                            : AppTheme.surfaceGrey,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isCurrent
+                              ? AppTheme.primaryGreenDark
+                              : (isActive
+                                  ? AppTheme.primaryGreen
+                                  : AppTheme.borderColor),
+                          width: isCurrent ? 2.5 : 1,
                         ),
-                        child: Center(
-                          child: isActive && index < _currentStep
-                              ? const Icon(Icons.check, size: 18, color: Colors.white)
-                              : Text(
-                                  '$stepNumber',
-                                  style: TextStyle(
-                                    color: isActive ? Colors.white : AppTheme.textSecondary,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
+                      ),
+                      child: Center(
+                        child: isDone
+                            ? const Icon(
+                                Icons.check,
+                                size: 16,
+                                color: Colors.white,
+                              )
+                            : Text(
+                                '$stepNumber',
+                                style: TextStyle(
+                                  color: isActive
+                                      ? Colors.white
+                                      : AppTheme.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
                                 ),
-                        ),
+                              ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        step['label'] as String,
-                        style: AppTheme.labelSmall.copyWith(
-                          color: isActive ? AppTheme.textPrimary : AppTheme.textSecondary,
-                          fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-                if (index < steps.length - 1)
-                  Expanded(
-                    child: Container(
-                      height: 2,
-                      margin: const EdgeInsets.only(bottom: 28),
-                      color: _currentStep > index ? AppTheme.primaryGreen : AppTheme.borderColor,
                     ),
-                  ),
-              ],
+                    const SizedBox(height: 6),
+                    Text(
+                      step['label'] as String,
+                      style: AppTheme.labelSmall.copyWith(
+                        color: isActive
+                            ? AppTheme.textPrimary
+                            : AppTheme.textSecondary,
+                        fontWeight:
+                            isCurrent ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (_currentStep + 1) / steps.length,
+              minHeight: 4,
+              backgroundColor: AppTheme.surfaceGrey,
+              valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryGreen),
             ),
-          );
-        }).toList(),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildStepContent(PhoneProfileProvider profileProvider, ScanProvider scanProvider) {
+  Widget _buildStepContent(
+    PhoneProfileProvider profileProvider,
+    ScanProvider scanProvider,
+  ) {
     switch (_currentStep) {
       case 0:
         return _buildPreCheckStep(profileProvider);
@@ -214,118 +233,120 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
   Widget _buildPreCheckStep(PhoneProfileProvider profileProvider) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Diagram
         ScaleCheckDiagrams.preCheckDiagram(),
 
-        const SizedBox(height: AppTheme.spacingXL),
+        const SizedBox(height: 16),
 
         // Step size selector
-        Card(
-          elevation: 0,
-          color: AppTheme.surfaceWhite,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusL),
-            side: BorderSide(color: AppTheme.borderColor),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppTheme.spacingL),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Scale Step Size (d)', style: AppTheme.titleMedium),
-                const SizedBox(height: AppTheme.spacingS),
-                Text(
-                  'The smallest increment your scale shows (e.g., 5g means it shows 0, 5, 10, 15...)',
-                  style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
-                ),
-                const SizedBox(height: AppTheme.spacingM),
-                Wrap(
-                  spacing: AppTheme.spacingS,
-                  runSpacing: AppTheme.spacingS,
-                  children: _stepSizes.map((size) {
-                    final isSelected = _stepSize == size;
-                    return FilterChip(
-                      label: Text('${size.toInt()} g', style: AppTheme.labelLarge),
-                      selected: isSelected,
-                      onSelected: (_) => setState(() => _stepSize = size),
-                      selectedColor: AppTheme.primaryGreen.withValues(alpha: 0.2),
-                      checkmarkColor: AppTheme.primaryGreen,
-                      labelStyle: AppTheme.labelLarge.copyWith(
-                        color: isSelected ? AppTheme.primaryGreen : AppTheme.textPrimary,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                      ),
-                      side: BorderSide(
-                        color: isSelected ? AppTheme.primaryGreen : AppTheme.borderColor,
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
+        _buildSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Scale Step Size (d)', style: AppTheme.titleMedium),
+              const SizedBox(height: 6),
+              Text(
+                'The smallest increment your scale shows (e.g., 5g means it shows 0, 5, 10, 15...)',
+                style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _stepSizes.map((size) {
+                  final isSelected = _stepSize == size;
+                  return FilterChip(
+                    label: Text('${size.toInt()} g'),
+                    selected: isSelected,
+                    onSelected: (_) => setState(() => _stepSize = size),
+                    selectedColor:
+                        AppTheme.primaryGreen.withValues(alpha: 0.16),
+                    checkmarkColor: AppTheme.primaryGreen,
+                    labelStyle: AppTheme.labelLarge.copyWith(
+                      color: isSelected
+                          ? AppTheme.primaryGreen
+                          : AppTheme.textPrimary,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                    side: BorderSide(
+                      color: isSelected
+                          ? AppTheme.primaryGreen
+                          : AppTheme.borderColor,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ),
         ),
 
-        const SizedBox(height: AppTheme.spacingL),
-
         // Warning if step size is too large
-        if (ScaleMath.largeStepWarning(profileProvider.phoneWeight, _stepSize))
+        if (ScaleMath.largeStepWarning(
+            profileProvider.phoneWeight, _stepSize)) ...[
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(AppTheme.spacingM),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: AppTheme.warningAmber.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(AppTheme.radiusM),
-              border: Border.all(color: AppTheme.warningAmber.withValues(alpha: 0.3)),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppTheme.warningAmber.withValues(alpha: 0.3),
+              ),
             ),
-            child: Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: AppTheme.warningAmber),
-                const SizedBox(width: AppTheme.spacingM),
-                Expanded(
-                  child: Text(
-                    'Warning: Step size ${_stepSize.toInt()}g may be too large for reliable testing with a ${profileProvider.phoneWeight.toStringAsFixed(0)}g phone. Consider a finer scale.',
-                    style: AppTheme.bodyMedium.copyWith(color: AppTheme.warningAmberDark),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-        const SizedBox(height: AppTheme.spacingL),
-
-        // Hygiene reminder
-        Card(
-          elevation: 0,
-          color: AppTheme.surfaceWhite,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusL),
-            side: BorderSide(color: AppTheme.borderColor),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppTheme.spacingL),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.health_and_safety_rounded, color: AppTheme.primaryGreen, size: 28),
-                const SizedBox(width: AppTheme.spacingM),
+                Icon(Icons.warning_amber_rounded, color: AppTheme.warningAmber),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Hygiene Reminder',
-                        style: AppTheme.titleMedium.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: AppTheme.spacingXS),
-                      Text(
-                        '• Place phone in a clean bag or wipe the scale pan\n• Ensure scale shows 0 before starting\n• Keep hands clean when handling goods',
-                        style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
-                      ),
-                    ],
+                  child: Text(
+                    'Step size ${_stepSize.toInt()}g may be too large for reliable testing with a ${profileProvider.phoneWeight.toStringAsFixed(0)}g phone. Consider a finer scale.',
+                    style: AppTheme.bodyMedium.copyWith(
+                      color: AppTheme.warningAmberDark,
+                    ),
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+
+        // Hygiene reminder (kept intact)
+        _buildSectionCard(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.health_and_safety_rounded,
+                color: AppTheme.primaryGreen,
+                size: 28,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hygiene Reminder',
+                      style: AppTheme.titleMedium.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '• Place phone in a clean bag or wipe the scale pan\n• Ensure scale shows 0 before starting\n• Keep hands clean when handling goods',
+                      style: AppTheme.bodyMedium.copyWith(
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -334,21 +355,22 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
   Widget _buildStep1PhoneAlone(ScanProvider scanProvider) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Diagram
         ScaleCheckDiagrams.phoneAloneDiagram(),
-
-        const SizedBox(height: AppTheme.spacingXL),
-
-        // Voice input primary
+        const SizedBox(height: 16),
         _buildVoiceInputCard(
           label: 'Reading A (Phone Only)',
           value: _readingA,
           unit: 'g',
-          hint: 'Say "Two hundred ten grams" or "Two ten"',
+          hint: 'Say "Two hundred ten grams" or tap the box above to type',
           scanProvider: scanProvider,
           onVoiceResult: (value) => setState(() => _readingA = value),
-          onKeypadTap: () => _showKeypadForReading('A', _readingA, (v) => setState(() => _readingA = v)),
+          onKeypadTap: () => _showKeypadForReading(
+            'A',
+            _readingA,
+            (v) => setState(() => _readingA = v),
+          ),
         ),
       ],
     );
@@ -356,20 +378,22 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
   Widget _buildStep2GoodsAlone(ScanProvider scanProvider) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Diagram
         ScaleCheckDiagrams.goodsAloneDiagram(),
-
-        const SizedBox(height: AppTheme.spacingXL),
-
-        // Camera primary (placeholder - would use OCR)
+        const SizedBox(height: 16),
         _buildCameraInputCard(
           label: 'Reading G (Goods Only)',
           value: _readingG,
           unit: 'g',
-          hint: 'Align 7-segment display in camera frame',
+          hint: 'Align 7-segment display in camera frame or tap box to type',
           scanProvider: scanProvider,
-          onKeypadTap: () => _showKeypadForReading('G', _readingG, (v) => setState(() => _readingG = v)),
+          onWeightDetected: (v) => setState(() => _readingG = v),
+          onKeypadTap: () => _showKeypadForReading(
+            'G',
+            _readingG,
+            (v) => setState(() => _readingG = v),
+          ),
         ),
       ],
     );
@@ -377,77 +401,154 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
 
   Widget _buildStep3BothTogether(ScanProvider scanProvider) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Diagram
         ScaleCheckDiagrams.bothTogetherDiagram(),
-
-        const SizedBox(height: AppTheme.spacingXL),
-
-        // Voice input primary
+        const SizedBox(height: 16),
         _buildVoiceInputCard(
           label: 'Reading T (Phone + Goods)',
           value: _readingT,
           unit: 'g',
-          hint: 'Say "Five hundred grams" or "Five zero zero"',
+          hint: 'Say "Five hundred grams" or tap the box above to type',
           scanProvider: scanProvider,
           onVoiceResult: (value) => setState(() => _readingT = value),
-          onKeypadTap: () => _showKeypadForReading('T', _readingT, (v) => setState(() => _readingT = v)),
-        ),
-
-        const SizedBox(height: AppTheme.spacingL),
-
-        // Rate input for overcharge
-        Card(
-          elevation: 0,
-          color: AppTheme.surfaceWhite,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusL),
-            side: BorderSide(color: AppTheme.borderColor),
+          onKeypadTap: () => _showKeypadForReading(
+            'T',
+            _readingT,
+            (v) => setState(() => _readingT = v),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppTheme.spacingL),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Rate (Optional)', style: AppTheme.titleMedium),
-                const SizedBox(height: AppTheme.spacingS),
-                Text(
-                  'Enter rate per kg to calculate overcharge amount',
-                  style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
-                ),
-                const SizedBox(height: AppTheme.spacingM),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _showRateKeypad(),
-                        icon: const Icon(Icons.keyboard_rounded),
-                        label: Text(
-                          _ratePerKg > 0 ? '₹${_ratePerKg.toInt()}/kg' : 'Enter Rate',
-                          style: AppTheme.labelLarge,
+        ),
+        const SizedBox(height: 16),
+        _buildSectionCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Rate (Optional)', style: AppTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Enter rate per kg to estimate overcharge amount',
+                style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _showRateKeypad,
+                      icon: const Icon(Icons.keyboard_rounded),
+                      label: Text(
+                        _ratePerKg > 0
+                            ? '₹${_ratePerKg.toInt()}/kg'
+                            : 'Enter Rate',
+                        style: AppTheme.labelLarge,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.primaryGreen,
+                        side: BorderSide(color: AppTheme.primaryGreen),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 12,
                         ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primaryGreen,
-                          side: BorderSide(color: AppTheme.primaryGreen),
-                          padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
-                    if (_ratePerKg > 0) ...[
-                      const SizedBox(width: AppTheme.spacingM),
-                      IconButton(
-                        onPressed: () => setState(() => _ratePerKg = 0),
-                        icon: const Icon(Icons.clear_rounded),
-                        color: AppTheme.textSecondary,
-                      ),
-                    ],
+                  ),
+                  if (_ratePerKg > 0) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: () => setState(() => _ratePerKg = 0),
+                      icon: const Icon(Icons.clear_rounded),
+                      color: AppTheme.textSecondary,
+                      tooltip: 'Clear rate',
+                    ),
                   ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSectionCard({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.borderColor),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildValuePill({
+    required double value,
+    required String unit,
+    required VoidCallback onTap,
+  }) {
+    final hasValue = value > 0;
+    return Material(
+      color: hasValue
+          ? AppTheme.primaryGreen.withValues(alpha: 0.08)
+          : AppTheme.surfaceGrey,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: hasValue ? AppTheme.primaryGreen : AppTheme.borderColor,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    hasValue ? value.toStringAsFixed(1) : 'Tap to enter',
+                    style: (hasValue
+                            ? AppTheme.monospaceLarge
+                            : AppTheme.titleMedium)
+                        .copyWith(
+                      color: hasValue
+                          ? AppTheme.primaryGreen
+                          : AppTheme.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+              if (hasValue) ...[
+                const SizedBox(width: 8),
+                Text(
+                  unit,
+                  style: AppTheme.headlineSmall.copyWith(
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 10),
+              Icon(
+                Icons.edit_rounded,
+                color: hasValue ? AppTheme.primaryGreen : AppTheme.textSecondary,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -462,129 +563,100 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
   }) {
     final isListening = scanProvider.isListening;
 
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        side: BorderSide(color: AppTheme.borderColor),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingL),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: AppTheme.titleMedium),
-            const SizedBox(height: AppTheme.spacingM),
+    return _buildSectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppTheme.titleMedium),
+          const SizedBox(height: 12),
 
-            // Value display
-            GestureDetector(
-              onTap: onKeypadTap,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppTheme.spacingL),
-                decoration: BoxDecoration(
-                  color: value > 0 ? AppTheme.primaryGreen.withValues(alpha: 0.1) : AppTheme.surfaceGrey,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  border: Border.all(
-                    color: value > 0 ? AppTheme.primaryGreen : AppTheme.borderColor,
-                    width: 2,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      value > 0 ? value.toStringAsFixed(1) : '—',
-                      style: AppTheme.monospaceLarge.copyWith(
-                        color: value > 0 ? AppTheme.primaryGreen : AppTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: AppTheme.spacingM),
-                    Text(
-                      unit,
-                      style: AppTheme.headlineSmall.copyWith(color: AppTheme.textSecondary),
-                    ),
-                    const SizedBox(width: AppTheme.spacingM),
-                    Icon(
-                      Icons.edit_rounded,
-                      color: AppTheme.textSecondary,
-                      size: 24,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          // Large 1-tap reading pill
+          _buildValuePill(value: value, unit: unit, onTap: onKeypadTap),
 
-            const SizedBox(height: AppTheme.spacingM),
+          const SizedBox(height: 14),
 
-            // Voice button
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: ElevatedButton.icon(
-                onPressed: isListening ? scanProvider.stopListening : () {
-                  scanProvider.startListening(timeout: const Duration(seconds: 8)).listen(
-                    (_) {},
-                    onError: (e) {},
-                    onDone: () {
-                      // Parse the last transcript for weight
-                      final transcript = scanProvider.lastTranscript;
-                      if (transcript.isNotEmpty) {
-                        final parsed = RateParser.parse(transcript);
-                        // Try to extract weight from transcript
-                        final weightMatch = RegExp(r'(\d+(?:\.\d+)?)\s*(?:grams?|g|kg|kilo)').firstMatch(transcript.toLowerCase());
-                        if (weightMatch != null) {
-                          double weight = double.parse(weightMatch.group(1)!);
-                          if (transcript.toLowerCase().contains('kg') || transcript.toLowerCase().contains('kilo')) {
-                            weight *= 1000;
+          // Voice button
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: isListening
+                  ? scanProvider.stopListening
+                  : () {
+                      scanProvider
+                          .startListening(timeout: const Duration(seconds: 8))
+                          .listen(
+                        (_) {},
+                        onError: (_) {},
+                        onDone: () {
+                          final transcript = scanProvider.lastTranscript;
+                          if (transcript.isNotEmpty) {
+                            final parsed = RateParser.parse(transcript);
+                            final weightMatch = RegExp(
+                              r'(\d+(?:\.\d+)?)\s*(?:grams?|g|kg|kilo)',
+                            ).firstMatch(transcript.toLowerCase());
+                            if (weightMatch != null) {
+                              double weight =
+                                  double.parse(weightMatch.group(1)!);
+                              if (transcript.toLowerCase().contains('kg') ||
+                                  transcript.toLowerCase().contains('kilo')) {
+                                weight *= 1000;
+                              }
+                              onVoiceResult(weight);
+                            } else if (parsed.ratePerKg > 0 &&
+                                parsed.hasWeight) {
+                              onVoiceResult(parsed.weightGrams);
+                            }
                           }
-                          onVoiceResult(weight);
-                        } else if (parsed.ratePerKg > 0 && parsed.hasWeight) {
-                          onVoiceResult(parsed.weightGrams);
-                        }
-                      }
+                        },
+                      );
                     },
-                  );
-                },
-                icon: Icon(
-                  isListening ? Icons.stop_rounded : Icons.mic_rounded,
-                  size: 28,
-                ),
-                label: Text(
-                  isListening ? 'Listening... Tap to stop' : 'Tap to Speak Weight',
-                  style: AppTheme.titleMedium,
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isListening ? AppTheme.dangerRed : AppTheme.primaryGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                  ),
+              icon: Icon(
+                isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                size: 24,
+              ),
+              label: Text(
+                isListening
+                    ? 'Listening... Tap to stop'
+                    : 'Tap to Speak Weight',
+                style: AppTheme.titleSmall.copyWith(color: Colors.white),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    isListening ? AppTheme.dangerRed : AppTheme.primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),
+          ),
 
-            if (scanProvider.lastTranscript.isNotEmpty) ...[
-              const SizedBox(height: AppTheme.spacingM),
-              Container(
-                padding: const EdgeInsets.all(AppTheme.spacingM),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceGrey,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                ),
-                child: Text(
-                  'Heard: "${scanProvider.lastTranscript}"',
-                  style: AppTheme.bodySmall,
-                ),
+          if (scanProvider.lastTranscript.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceGrey,
+                borderRadius: BorderRadius.circular(12),
               ),
-            ],
-
-            const SizedBox(height: AppTheme.spacingM),
-
-            Text(hint, style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary)),
+              child: Text(
+                'Heard: "${scanProvider.lastTranscript}"',
+                style: AppTheme.bodySmall,
+              ),
+            ),
           ],
-        ),
+
+          const SizedBox(height: 10),
+          Text(
+            hint,
+            style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+          ),
+        ],
       ),
     );
   }
@@ -595,155 +667,112 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
     required String unit,
     required String hint,
     required ScanProvider scanProvider,
+    required ValueChanged<double> onWeightDetected,
     required VoidCallback onKeypadTap,
   }) {
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        side: BorderSide(color: AppTheme.borderColor),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingL),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: AppTheme.titleMedium),
-            const SizedBox(height: AppTheme.spacingM),
+    final cameraHeight =
+        (MediaQuery.of(context).size.height * 0.24).clamp(180.0, 220.0);
 
-            // Value display
-            GestureDetector(
-              onTap: onKeypadTap,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppTheme.spacingL),
-                decoration: BoxDecoration(
-                  color: value > 0 ? AppTheme.primaryGreen.withValues(alpha: 0.1) : AppTheme.surfaceGrey,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  border: Border.all(
-                    color: value > 0 ? AppTheme.primaryGreen : AppTheme.borderColor,
-                    width: 2,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      value > 0 ? value.toStringAsFixed(1) : '—',
-                      style: AppTheme.monospaceLarge.copyWith(
-                        color: value > 0 ? AppTheme.primaryGreen : AppTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: AppTheme.spacingM),
-                    Text(
-                      unit,
-                      style: AppTheme.headlineSmall.copyWith(color: AppTheme.textSecondary),
-                    ),
-                    const SizedBox(width: AppTheme.spacingM),
-                    Icon(
-                      Icons.edit_rounded,
-                      color: AppTheme.textSecondary,
-                      size: 24,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    return _buildSectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppTheme.titleMedium),
+          const SizedBox(height: 12),
 
-            const SizedBox(height: AppTheme.spacingM),
+          // Large 1-tap reading pill
+          _buildValuePill(value: value, unit: unit, onTap: onKeypadTap),
 
-            // Camera preview (small)
-            if (scanProvider.isCameraInitialized && scanProvider.cameraController != null)
-              Container(
-                height: 160,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  color: Colors.black,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  child: CameraPreview(scanProvider.cameraController!),
-                ),
-              )
-            else
-              Container(
-                height: 160,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  color: AppTheme.surfaceGrey,
-                ),
-                child: const Center(
-                  child: CircularProgressIndicator(color: AppTheme.primaryGreen),
-                ),
-              ),
+          const SizedBox(height: 14),
 
-            // Voice input fallback for goods reading
-            const SizedBox(height: AppTheme.spacingM),
-            Text('Or use voice:', style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary)),
-            const SizedBox(height: AppTheme.spacingS),
-            SizedBox(
+          // Bounded camera preview (180..220) with Capture button & OCR
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: cameraHeight,
               width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
-                onPressed: scanProvider.isListening ? scanProvider.stopListening : () {
-                  scanProvider.startListening(timeout: const Duration(seconds: 8)).listen(
-                    (_) {},
-                    onError: (e) {},
-                    onDone: () {
-                      final transcript = scanProvider.lastTranscript;
-                      if (transcript.isNotEmpty) {
-                        final weightMatch = RegExp(r'(\d+(?:\.\d+)?)\s*(?:grams?|g|kg|kilo)').firstMatch(transcript.toLowerCase());
-                        if (weightMatch != null) {
-                          double weight = double.parse(weightMatch.group(1)!);
-                          if (transcript.toLowerCase().contains('kg') || transcript.toLowerCase().contains('kilo')) {
-                            weight *= 1000;
+              child: CameraScannerView(
+                cameras: scanProvider.cameras,
+                controller: scanProvider.cameraController,
+                isTorchOn: scanProvider.isTorchOn,
+                overlayText: 'Align scale display',
+                onWeightDetected: onWeightDetected,
+                onCaptureTap: onKeypadTap,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: scanProvider.isListening
+                  ? scanProvider.stopListening
+                  : () {
+                      scanProvider
+                          .startListening(timeout: const Duration(seconds: 8))
+                          .listen(
+                        (_) {},
+                        onError: (_) {},
+                        onDone: () {
+                          final transcript = scanProvider.lastTranscript;
+                          if (transcript.isNotEmpty) {
+                            final weightMatch = RegExp(
+                              r'(\d+(?:\.\d+)?)\s*(?:grams?|g|kg|kilo)',
+                            ).firstMatch(transcript.toLowerCase());
+                            if (weightMatch != null && mounted) {
+                              var w = double.parse(weightMatch.group(1)!);
+                              if (transcript.toLowerCase().contains('kg') ||
+                                  transcript.toLowerCase().contains('kilo')) {
+                                w *= 1000;
+                              }
+                              onWeightDetected(w);
+                            }
                           }
-                          onKeypadTap(); // This will trigger keypad - we need a different approach
-                          // Actually set the value directly
-                        }
-                      }
+                        },
+                      );
                     },
-                  );
-                },
-                icon: Icon(
-                  scanProvider.isListening ? Icons.stop_rounded : Icons.mic_rounded,
-                  size: 20,
-                ),
-                label: Text(
-                  scanProvider.isListening ? 'Listening...' : 'Speak Weight',
-                  style: AppTheme.labelLarge,
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.primaryGreen,
-                  side: BorderSide(color: AppTheme.primaryGreen),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  ),
+              icon: Icon(
+                scanProvider.isListening ? Icons.stop_rounded : Icons.mic_rounded,
+                size: 20,
+              ),
+              label: Text(
+                scanProvider.isListening ? 'Listening...' : 'Speak Weight',
+                style: AppTheme.labelLarge,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.primaryGreen,
+                side: BorderSide(color: AppTheme.primaryGreen),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
+          ),
 
-            const SizedBox(height: AppTheme.spacingM),
-
-            Text(hint, style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary)),
-            const SizedBox(height: AppTheme.spacingS),
-            Text(
-              'OCR not yet implemented — use keypad for now',
-              style: AppTheme.bodySmall.copyWith(color: AppTheme.warningAmber),
-            ),
-          ],
-        ),
+          const SizedBox(height: 10),
+          Text(
+            hint,
+            style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+          ),
+        ],
       ),
     );
   }
 
-  void _showKeypadForReading(String label, double currentValue, Function(double) onConfirm) {
+  void _showKeypadForReading(
+    String label,
+    double currentValue,
+    Function(double) onConfirm,
+  ) {
     NumericKeypadBottomSheet.show(
       context,
       initialValue: currentValue > 0 ? currentValue.toStringAsFixed(1) : '',
       title: 'Enter Reading $label',
-      label: 'Weight',
+      label: 'Weight (g)',
       hint: 'e.g., 250.5',
       allowDecimal: true,
       maxDecimalPlaces: 1,
@@ -760,7 +789,7 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
       context,
       initialValue: _ratePerKg > 0 ? _ratePerKg.toStringAsFixed(0) : '',
       title: 'Enter Rate per kg',
-      label: 'Rate',
+      label: 'Rate (₹/kg)',
       hint: 'e.g., 30',
       allowDecimal: false,
       maxDecimalPlaces: 0,
@@ -777,35 +806,35 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
     final isLastStep = _currentStep == 3;
 
     return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       decoration: BoxDecoration(
         color: AppTheme.surfaceWhite,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
+        border: Border(top: BorderSide(color: AppTheme.borderColor)),
       ),
       child: Row(
         children: [
-          if (_currentStep > 0)
+          if (_currentStep > 0) ...[
             Expanded(
               child: OutlinedButton(
                 onPressed: () => setState(() => _currentStep--),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppTheme.primaryGreen,
                   side: BorderSide(color: AppTheme.primaryGreen),
-                  padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                child: Text('Back', style: AppTheme.labelLarge),
+                child: Text(
+                  'Back',
+                  style: AppTheme.labelLarge,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
               ),
             ),
-          if (_currentStep > 0) const SizedBox(width: AppTheme.spacingM),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             flex: 2,
             child: ElevatedButton(
@@ -813,14 +842,20 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primaryGreen,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
               child: Text(
                 isLastStep ? 'Check Scale' : 'Next',
-                style: AppTheme.labelLarge.copyWith(fontWeight: FontWeight.w700),
+                style: AppTheme.titleSmall.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
               ),
             ),
           ),
@@ -884,15 +919,20 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text('Unusual Reading Detected', style: AppTheme.titleLarge),
+            title: Text('Scale Looks Wrong', style: AppTheme.titleLarge),
             content: Text(
-              'The scale check showed a RED result. Please repeat the 3-step process once to confirm.',
+              'The first check showed a RED result. Please repeat the 3-step check once to confirm.',
               style: AppTheme.bodyMedium,
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: Text('OK, Repeat Check', style: AppTheme.labelLarge.copyWith(color: AppTheme.primaryGreen)),
+                child: Text(
+                  'OK, Repeat Check',
+                  style: AppTheme.labelLarge.copyWith(
+                    color: AppTheme.primaryGreen,
+                  ),
+                ),
               ),
             ],
           ),
@@ -904,21 +944,18 @@ class _CheckScaleScreenState extends State<CheckScaleScreen> {
       bool confirmedTwice = false;
 
       if (_isConfirming) {
-        // Second run - compare with first
-        confirmedTwice = _firstResult!.status == ScaleStatus.red && result.status == ScaleStatus.red;
+        confirmedTwice = _firstResult!.status == ScaleStatus.red &&
+            result.status == ScaleStatus.red;
 
         if (confirmedTwice) {
-          // Both RED - confirmed
           finalResult = result.copyWith(
             requiresConfirmation: false,
             explanation: '${result.explanation} Confirmed by repeat test.',
           );
         } else {
-          // Second run different - show second result
           finalResult = result;
         }
       } else {
-        // First run not RED, or no confirmation needed
         finalResult = result;
       }
 

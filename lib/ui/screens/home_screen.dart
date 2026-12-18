@@ -4,18 +4,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/phone_profile_provider.dart';
-import '../../providers/scan_provider.dart';
 import '../../data/bill_repository.dart';
 import '../../data/scale_check_repository.dart';
-import '../../data/bill_repository.dart' show Bill;
-import '../../data/scale_check_repository.dart' show ScaleCheck;
 import '../../core/scale_math.dart' show ScaleStatus;
 import '../../utils/app_theme.dart';
 import '../../ui/widgets/numeric_keypad.dart';
 import 'check_bill_screen.dart';
 import 'check_scale_screen.dart';
 import 'history_screen.dart';
-import 'setup_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   static const routeName = '/home';
@@ -30,9 +26,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final BillRepository _billRepository = BillRepository();
   final ScaleCheckRepository _scaleCheckRepository = ScaleCheckRepository();
 
-  List<Bill> _recentBills = [];
-  List<ScaleCheck> _recentChecks = [];
-  double _totalSpending = 0;
+  List<_RecentActivityItem> _recentItems = [];
   bool _isLoading = true;
 
   @override
@@ -42,17 +36,21 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
     try {
       final bills = await _billRepository.getAllBills(limit: 3);
       final checks = await _scaleCheckRepository.getAllChecks(limit: 3);
-      final total = await _billRepository.getTotalSpending();
+
+      final merged = <_RecentActivityItem>[
+        ...bills.map((b) => _RecentActivityItem.bill(b)),
+        ...checks.map((c) => _RecentActivityItem.check(c)),
+      ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
       if (mounted) {
         setState(() {
-          _recentBills = bills;
-          _recentChecks = checks;
-          _totalSpending = total;
+          _recentItems = merged.take(3).toList();
           _isLoading = false;
         });
       }
@@ -83,11 +81,27 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Phone weight updated to ${result.toStringAsFixed(1)} g'),
+            content: Text(
+              'Phone weight updated to ${_formatWeight(result)}',
+            ),
             backgroundColor: AppTheme.primaryGreen,
           ),
         );
       }
+    }
+  }
+
+  String _formatWeight(double grams) {
+    if (grams % 1 == 0) {
+      return '${grams.toStringAsFixed(0)} g';
+    }
+    return '${grams.toStringAsFixed(1)} g';
+  }
+
+  Future<void> _openRoute(String routeName) async {
+    await Navigator.pushNamed(context, routeName);
+    if (mounted) {
+      _loadData();
     }
   }
 
@@ -103,26 +117,40 @@ class _HomeScreenState extends State<HomeScreen> {
           color: AppTheme.primaryGreen,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppTheme.spacingL),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTheme.spacingL,
+              vertical: AppTheme.spacingL,
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header with phone weight badge
+                // Clean FinTech Header
                 _buildHeader(profileProvider),
 
                 const SizedBox(height: AppTheme.spacingXL),
 
-                // Action Cards
-                _buildActionCards(),
+                // Two bold, spacious, high-contrast action cards
+                _ActionCard(
+                  title: 'Check Bill',
+                  subtitle: 'Scan weight, speak rate, calculate total',
+                  icon: Icons.receipt_long_rounded,
+                  accentColor: AppTheme.primaryGreen,
+                  onTap: () => _openRoute(CheckBillScreen.routeName),
+                ),
+
+                const SizedBox(height: AppTheme.spacingM),
+
+                _ActionCard(
+                  title: 'Check Scale',
+                  subtitle: '3-step wizard to verify scale accuracy',
+                  icon: Icons.balance_rounded,
+                  accentColor: AppTheme.warningAmberDark,
+                  onTap: () => _openRoute(CheckScaleScreen.routeName),
+                ),
 
                 const SizedBox(height: AppTheme.spacingXL),
 
-                // Total Spending
-                _buildTotalSpending(),
-
-                const SizedBox(height: AppTheme.spacingL),
-
-                // Recent History
+                // Recent Activity (max 3 items) + View All
                 _buildRecentSection(),
               ],
             ),
@@ -133,257 +161,259 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHeader(PhoneProfileProvider provider) {
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        side: BorderSide(color: AppTheme.borderColor),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingL),
-        child: Row(
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppTheme.spacingM,
+      runSpacing: AppTheme.spacingS,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(AppTheme.spacingM),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryGreen.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppTheme.radiusM),
+            Text(
+              'SahiTaul · सही तौल',
+              style: AppTheme.headlineSmall.copyWith(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
               ),
-              child: Icon(
-                Icons.scale_rounded,
-                size: 32,
-                color: AppTheme.primaryGreen,
-              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: AppTheme.spacingM),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            if (provider.deviceLabel != null &&
+                provider.deviceLabel!.trim().isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                provider.deviceLabel!,
+                style: AppTheme.bodySmall.copyWith(
+                  color: AppTheme.textSecondary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ],
+        ),
+        Material(
+          color: AppTheme.surfaceWhite,
+          borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+          child: InkWell(
+            onTap: _recalibrate,
+            borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+                border: Border.all(
+                  color: AppTheme.primaryGreen.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Phone Weight',
-                    style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+                  const Icon(
+                    Icons.smartphone_rounded,
+                    size: 16,
+                    color: AppTheme.primaryGreen,
                   ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Text(
-                        '${provider.phoneWeight.toStringAsFixed(1)} g',
-                        style: AppTheme.headlineSmall.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Phone: ${_formatWeight(provider.phoneWeight)}',
+                      style: AppTheme.labelLarge.copyWith(
+                        color: AppTheme.primaryGreenDark,
+                        fontWeight: FontWeight.w600,
                       ),
-                      if (provider.deviceLabel != null) ...[
-                        const SizedBox(width: AppTheme.spacingS),
-                        Flexible(
-                          child: Text(
-                            provider.deviceLabel!,
-                            style: AppTheme.bodyMedium.copyWith(
-                              color: AppTheme.textSecondary,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.edit_rounded,
+                    size: 14,
+                    color: AppTheme.primaryGreen,
                   ),
                 ],
               ),
             ),
-            TextButton.icon(
-              onPressed: _recalibrate,
-              icon: const Icon(Icons.refresh_rounded, size: 20),
-              label: Text('Recalibrate', style: AppTheme.labelMedium),
-              style: TextButton.styleFrom(
-                foregroundColor: AppTheme.primaryGreen,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActionCards() {
-    return Column(
-      children: [
-        // Check Bill Card
-        _ActionCard(
-          title: 'Check Bill',
-          subtitle: 'Scan weight, speak rate, calculate total',
-          icon: Icons.receipt_long_rounded,
-          iconColor: AppTheme.primaryGreen,
-          onTap: () => Navigator.pushNamed(context, CheckBillScreen.routeName),
-        ),
-
-        const SizedBox(height: AppTheme.spacingM),
-
-        // Check Scale Card
-        _ActionCard(
-          title: 'Check Scale',
-          subtitle: '3-step wizard to verify scale accuracy',
-          icon: Icons.balance_rounded,
-          iconColor: AppTheme.warningAmber,
-          onTap: () => Navigator.pushNamed(context, CheckScaleScreen.routeName),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildTotalSpending() {
-    return Card(
-      elevation: 0,
-      color: AppTheme.primaryGreen,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingL),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Total Spending',
-                    style: AppTheme.bodyMedium.copyWith(
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  const SizedBox(height: AppTheme.spacingXS),
-                  Text(
-                    '₹${_totalSpending.toStringAsFixed(2)}',
-                    style: AppTheme.monospaceMedium.copyWith(color: Colors.white),
-                  ),
-                ],
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => Navigator.pushNamed(context, HistoryScreen.routeName),
-              icon: const Icon(Icons.history_rounded, size: 20, color: Colors.white),
-              label: Text('View All', style: AppTheme.labelLarge.copyWith(color: Colors.white)),
-              style: TextButton.styleFrom(
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildRecentSection() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Recent Activity', style: AppTheme.titleMedium),
+            Expanded(
+              child: Text(
+                'Recent Activity',
+                style: AppTheme.titleMedium.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             TextButton(
-              onPressed: () => Navigator.pushNamed(context, HistoryScreen.routeName),
-              child: Text('View All', style: AppTheme.labelMedium.copyWith(color: AppTheme.primaryGreen)),
+              onPressed: () => _openRoute(HistoryScreen.routeName),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.primaryGreen,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spacingS,
+                  vertical: AppTheme.spacingXS,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'View All',
+                    style: AppTheme.labelLarge.copyWith(
+                      color: AppTheme.primaryGreen,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 12,
+                    color: AppTheme.primaryGreen,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         const SizedBox(height: AppTheme.spacingM),
-
         if (_isLoading)
-          const Center(child: CircularProgressIndicator())
-        else if (_recentBills.isEmpty && _recentChecks.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppTheme.spacingXL),
+            child: Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryGreen),
+            ),
+          )
+        else if (_recentItems.isEmpty)
           _buildEmptyState()
         else
           Column(
-            children: [
-              if (_recentBills.isNotEmpty) ...[
-                _buildSectionHeader('Recent Bills'),
-                ..._recentBills.map((bill) => _buildBillTile(bill)).toList(),
-                const SizedBox(height: AppTheme.spacingL),
-              ],
-              if (_recentChecks.isNotEmpty) ...[
-                _buildSectionHeader('Recent Scale Checks'),
-                ..._recentChecks.map((check) => _buildCheckTile(check)).toList(),
-              ],
-            ],
+            children: _recentItems.map((item) {
+              if (item.bill != null) {
+                return _buildBillTile(item.bill!);
+              }
+              return _buildCheckTile(item.check!);
+            }).toList(),
           ),
       ],
     );
   }
 
   Widget _buildEmptyState() {
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
-      shape: RoundedRectangleBorder(
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.spacingXL),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
         borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        side: BorderSide(color: AppTheme.borderColor),
+        border: Border.all(color: AppTheme.borderColor),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingXXL),
-        child: Column(
-          children: [
-            Icon(
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppTheme.spacingM),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceGrey,
+              borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+            ),
+            child: const Icon(
               Icons.inbox_rounded,
-              size: 48,
+              size: 36,
               color: AppTheme.textSecondary,
             ),
-            const SizedBox(height: AppTheme.spacingM),
-            Text(
-              'No activity yet',
-              style: AppTheme.titleMedium.copyWith(color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: AppTheme.spacingS),
-            Text(
-              'Start by checking a bill or verifying a scale',
-              style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppTheme.spacingM),
+          Text(
+            'No activity yet',
+            style: AppTheme.titleSmall.copyWith(color: AppTheme.textPrimary),
+          ),
+          const SizedBox(height: AppTheme.spacingXS),
+          Text(
+            'Start by checking a bill or verifying a scale',
+            style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.spacingS),
-      child: Text(title, style: AppTheme.titleSmall),
     );
   }
 
   Widget _buildBillTile(Bill bill) {
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
+    return Container(
       margin: const EdgeInsets.only(bottom: AppTheme.spacingS),
-      shape: RoundedRectangleBorder(
+      padding: const EdgeInsets.all(AppTheme.spacingM),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
         borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        side: BorderSide(color: AppTheme.borderColor),
+        border: Border.all(color: AppTheme.borderColor),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppTheme.spacingM,
-          vertical: AppTheme.spacingS,
-        ),
-        leading: Container(
-          padding: const EdgeInsets.all(AppTheme.spacingS),
-          decoration: BoxDecoration(
-            color: AppTheme.primaryGreen.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(AppTheme.radiusS),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryGreen.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(AppTheme.radiusS),
+            ),
+            child: const Icon(
+              Icons.shopping_basket_rounded,
+              color: AppTheme.primaryGreen,
+              size: 22,
+            ),
           ),
-          child: Icon(Icons.shopping_basket_rounded, color: AppTheme.primaryGreen, size: 24),
-        ),
-        title: Text(bill.itemName, style: AppTheme.bodyLarge),
-        subtitle: Text(
-          '${bill.weightGrams.toStringAsFixed(0)} g @ ₹${bill.ratePerKg.toStringAsFixed(0)}/kg',
-          style: AppTheme.bodySmall,
-        ),
-        trailing: Text(
-          '₹${bill.totalAmount.toStringAsFixed(2)}',
-          style: AppTheme.monospaceSmall.copyWith(fontWeight: FontWeight.w600),
-        ),
+          const SizedBox(width: AppTheme.spacingM),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  bill.itemName,
+                  style: AppTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${bill.weightGrams.toStringAsFixed(0)} g @ ₹${bill.ratePerKg.toStringAsFixed(0)}/kg',
+                  style: AppTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppTheme.spacingS),
+          Flexible(
+            flex: 0,
+            child: Text(
+              '₹${bill.totalAmount.toStringAsFixed(2)}',
+              style: AppTheme.monospaceSmall.copyWith(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -395,112 +425,181 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     final statusColor = AppTheme.getStatusColor(status);
 
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
+    return Container(
       margin: const EdgeInsets.only(bottom: AppTheme.spacingS),
-      shape: RoundedRectangleBorder(
+      padding: const EdgeInsets.all(AppTheme.spacingM),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
         borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        side: BorderSide(color: AppTheme.borderColor),
+        border: Border.all(color: AppTheme.borderColor),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppTheme.spacingM,
-          vertical: AppTheme.spacingS,
-        ),
-        leading: Container(
-          padding: const EdgeInsets.all(AppTheme.spacingS),
-          decoration: BoxDecoration(
-            color: statusColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(AppTheme.radiusS),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(AppTheme.radiusS),
+            ),
+            child: Icon(
+              status == ScaleStatus.green
+                  ? Icons.check_circle_rounded
+                  : status == ScaleStatus.yellow
+                      ? Icons.warning_amber_rounded
+                      : Icons.error_rounded,
+              color: statusColor,
+              size: 22,
+            ),
           ),
-          child: Icon(
-            status == ScaleStatus.green
-                ? Icons.check_circle_rounded
-                : status == ScaleStatus.yellow
-                    ? Icons.warning_amber_rounded
-                    : Icons.error_rounded,
-            color: statusColor,
-            size: 24,
-          ),
-        ),
-        title: Text(
-          check.status.toUpperCase(),
-          style: AppTheme.bodyLarge.copyWith(
-            color: statusColor,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Text(
-          'k=${check.factorK.toStringAsFixed(3)}  b=${check.offsetB.toStringAsFixed(1)}g',
-          style: AppTheme.bodySmall.copyWith(fontFamily: 'monospace'),
-        ),
-        trailing: check.estimatedOvercharge != null && check.estimatedOvercharge! > 0
-            ? Text(
-                '₹${check.estimatedOvercharge!.toStringAsFixed(2)} overcharge',
-                style: AppTheme.bodySmall.copyWith(
-                  color: AppTheme.dangerRed,
-                  fontWeight: FontWeight.w500,
+          const SizedBox(width: AppTheme.spacingM),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Scale: ${check.status.toUpperCase()}',
+                  style: AppTheme.titleSmall.copyWith(color: statusColor),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              )
-            : null,
+                const SizedBox(height: 2),
+                Text(
+                  'k=${check.factorK.toStringAsFixed(3)} · b=${check.offsetB.toStringAsFixed(1)}g',
+                  style: AppTheme.bodySmall.copyWith(fontFamily: 'monospace'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          if (check.estimatedOvercharge > 0) ...[
+            const SizedBox(width: AppTheme.spacingS),
+            Flexible(
+              flex: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spacingS,
+                  vertical: AppTheme.spacingXS,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.dangerRed.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusS),
+                ),
+                child: Text(
+                  '+₹${check.estimatedOvercharge.toStringAsFixed(0)}',
+                  style: AppTheme.labelMedium.copyWith(
+                    color: AppTheme.dangerRed,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
+}
+
+class _RecentActivityItem {
+  final Bill? bill;
+  final ScaleCheck? check;
+  final DateTime createdAt;
+
+  _RecentActivityItem.bill(Bill this.bill)
+      : check = null,
+        createdAt = bill.createdAt;
+
+  _RecentActivityItem.check(ScaleCheck this.check)
+      : bill = null,
+        createdAt = check.createdAt;
 }
 
 class _ActionCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
-  final Color iconColor;
+  final Color accentColor;
   final VoidCallback onTap;
 
   const _ActionCard({
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.iconColor,
+    required this.accentColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 2,
+    return Material(
       color: AppTheme.surfaceWhite,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-      ),
+      borderRadius: BorderRadius.circular(AppTheme.radiusL),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppTheme.radiusL),
         child: Container(
-          height: 130,
+          constraints: const BoxConstraints(minHeight: 108),
           padding: const EdgeInsets.all(AppTheme.spacingL),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.radiusL),
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.25),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(AppTheme.spacingM),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
+                  color: accentColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppTheme.radiusM),
                 ),
-                child: Icon(icon, size: 40, color: iconColor),
+                child: Icon(icon, size: 32, color: accentColor),
               ),
-              const SizedBox(width: AppTheme.spacingL),
+              const SizedBox(width: AppTheme.spacingM),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(title, style: AppTheme.headlineSmall),
-                    const SizedBox(height: AppTheme.spacingXS),
-                    Text(subtitle, style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary)),
+                    Text(
+                      title,
+                      style: AppTheme.headlineSmall.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: AppTheme.bodyMedium.copyWith(
+                        color: AppTheme.textSecondary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, size: 28, color: AppTheme.textSecondary),
+              const SizedBox(width: AppTheme.spacingS),
+              Icon(
+                Icons.arrow_forward_rounded,
+                size: 22,
+                color: accentColor,
+              ),
             ],
           ),
         ),

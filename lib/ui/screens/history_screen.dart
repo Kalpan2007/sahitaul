@@ -2,15 +2,13 @@
 // History screen with Bills and Scale Checks tabs
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../providers/phone_profile_provider.dart';
 import '../../data/bill_repository.dart';
 import '../../data/scale_check_repository.dart';
-import '../../core/scale_math.dart' as core_math show ScaleStatus, ScaleCheckInput, ScaleCheckResult, ScaleMath;
+import '../../core/scale_math.dart' as core_math show ScaleStatus;
 import '../../utils/app_theme.dart';
 import '../../ui/theme/app_colors.dart' show StatusColors;
-import '../../ui/widgets/scale_status_banner.dart' as ui_banner show ScaleStatus, ScaleStatusChip, mapToUiStatus;
-
+import '../../ui/widgets/scale_status_banner.dart'
+    as ui_banner show ScaleStatusChip, mapToUiStatus;
 
 class HistoryScreen extends StatefulWidget {
   static const routeName = '/history';
@@ -21,7 +19,8 @@ class HistoryScreen extends StatefulWidget {
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
 
-class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProviderStateMixin {
+class _HistoryScreenState extends State<HistoryScreen>
+    with SingleTickerProviderStateMixin {
   final BillRepository _billRepository = BillRepository();
   final ScaleCheckRepository _scaleCheckRepository = ScaleCheckRepository();
 
@@ -56,7 +55,7 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
   }
 
   Future<void> _loadBills() async {
-    setState(() => _isLoadingBills = true);
+    if (mounted) setState(() => _isLoadingBills = true);
     try {
       final bills = await _billRepository.getAllBills(limit: 100);
       if (mounted) {
@@ -71,7 +70,7 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
   }
 
   Future<void> _loadChecks() async {
-    setState(() => _isLoadingChecks = true);
+    if (mounted) setState(() => _isLoadingChecks = true);
     try {
       final checks = await _scaleCheckRepository.getAllChecks(limit: 100);
       if (mounted) {
@@ -105,15 +104,24 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Delete Bill', style: AppTheme.titleLarge),
-        content: Text('Delete "${bill.itemName}" (₹${bill.totalAmount.toStringAsFixed(2)})?', style: AppTheme.bodyMedium),
+        content: Text(
+          'Delete "${bill.itemName}" (₹${bill.totalAmount.toStringAsFixed(2)})?',
+          style: AppTheme.bodyMedium,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text('Cancel', style: AppTheme.labelLarge.copyWith(color: AppTheme.textSecondary)),
+            child: Text(
+              'Cancel',
+              style: AppTheme.labelLarge.copyWith(color: AppTheme.textSecondary),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete', style: AppTheme.labelLarge.copyWith(color: AppTheme.dangerRed)),
+            child: Text(
+              'Delete',
+              style: AppTheme.labelLarge.copyWith(color: AppTheme.dangerRed),
+            ),
           ),
         ],
       ),
@@ -122,17 +130,23 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     if (confirmed == true) {
       try {
         await _billRepository.deleteBill(bill.id!);
+        await _loadBills();
+        await _loadTotalSpending();
         if (mounted) {
-          await _loadBills();
-          await _loadTotalSpending();
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Bill deleted'), backgroundColor: AppTheme.primaryGreen),
+            const SnackBar(
+              content: Text('Bill deleted'),
+              backgroundColor: AppTheme.primaryGreen,
+            ),
           );
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to delete: $e'), backgroundColor: AppTheme.dangerRed),
+            SnackBar(
+              content: Text('Failed to delete: $e'),
+              backgroundColor: AppTheme.dangerRed,
+            ),
           );
         }
       }
@@ -144,15 +158,24 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Delete Scale Check', style: AppTheme.titleLarge),
-        content: Text('Delete this scale check (${check.status.toUpperCase()})?', style: AppTheme.bodyMedium),
+        content: Text(
+          'Delete this scale check (${check.status.toUpperCase()})?',
+          style: AppTheme.bodyMedium,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text('Cancel', style: AppTheme.labelLarge.copyWith(color: AppTheme.textSecondary)),
+            child: Text(
+              'Cancel',
+              style: AppTheme.labelLarge.copyWith(color: AppTheme.textSecondary),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete', style: AppTheme.labelLarge.copyWith(color: AppTheme.dangerRed)),
+            child: Text(
+              'Delete',
+              style: AppTheme.labelLarge.copyWith(color: AppTheme.dangerRed),
+            ),
           ),
         ],
       ),
@@ -161,16 +184,22 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     if (confirmed == true) {
       try {
         await _scaleCheckRepository.deleteCheck(check.id!);
+        await _loadChecks();
         if (mounted) {
-          await _loadChecks();
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Scale check deleted'), backgroundColor: AppTheme.primaryGreen),
+            const SnackBar(
+              content: Text('Scale check deleted'),
+              backgroundColor: AppTheme.primaryGreen,
+            ),
           );
         }
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to delete: $e'), backgroundColor: AppTheme.dangerRed),
+            SnackBar(
+              content: Text('Failed to delete: $e'),
+              backgroundColor: AppTheme.dangerRed,
+            ),
           );
         }
       }
@@ -182,59 +211,182 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     return Scaffold(
       backgroundColor: AppTheme.surfaceGrey,
       appBar: AppBar(
-        title: Text('History', style: AppTheme.titleLarge.copyWith(color: Colors.white)),
-        backgroundColor: AppTheme.primaryGreen,
+        title: Text(
+          'History',
+          style: AppTheme.titleLarge.copyWith(
+            color: AppTheme.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        backgroundColor: AppTheme.surfaceWhite,
+        foregroundColor: AppTheme.textPrimary,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        scrolledUnderElevation: 1,
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: Colors.white,
+          indicatorColor: AppTheme.primaryGreen,
           indicatorWeight: 3,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          labelStyle: AppTheme.labelLarge,
+          labelColor: AppTheme.primaryGreen,
+          unselectedLabelColor: AppTheme.textSecondary,
+          labelStyle: AppTheme.labelLarge.copyWith(fontWeight: FontWeight.w600),
           unselectedLabelStyle: AppTheme.labelLarge,
           tabs: const [
-            Tab(icon: Icon(Icons.receipt_long_rounded), text: 'Bills'),
-            Tab(icon: Icon(Icons.balance_rounded), text: 'Scale Checks'),
+            Tab(text: 'Bills'),
+            Tab(text: 'Scale Checks'),
           ],
         ),
       ),
-      body: Column(
-        children: [
-          // Total spending banner (only on Bills tab)
-          AnimatedBuilder(
-            animation: _tabController,
-            builder: (context, child) {
-              if (_tabController.index == 0) {
-                return Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppTheme.spacingL),
-                  color: AppTheme.primaryGreen,
-                  child: Column(
-                    children: [
-                      Text('Total Spending', style: AppTheme.bodyMedium.copyWith(color: Colors.white70)),
-                      const SizedBox(height: AppTheme.spacingXS),
-                      Text(
-                        '₹${_totalSpending.toStringAsFixed(2)}',
-                        style: AppTheme.monospaceLarge.copyWith(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return const SizedBox.shrink();
-            },
-          ),
+      body: SafeArea(
+        top: false,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildBillsTab(),
+            _buildChecksTab(),
+          ],
+        ),
+      ),
+    );
+  }
 
-          // Tab content
+  Widget _buildBillsTab() {
+    if (_isLoadingBills && _bills.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppTheme.primaryGreen),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _onRefresh,
+      color: AppTheme.primaryGreen,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.spacingL,
+              AppTheme.spacingL,
+              AppTheme.spacingL,
+              AppTheme.spacingM,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: _buildSpendingSummaryCard(),
+            ),
+          ),
+          if (_bills.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _buildEmptyState(
+                icon: Icons.receipt_long_rounded,
+                title: 'No bills yet',
+                subtitle: 'Tap "Check Bill" on Home to log your first bill',
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.spacingL,
+                0,
+                AppTheme.spacingL,
+                AppTheme.spacingL,
+              ),
+              sliver: SliverList.builder(
+                itemCount: _bills.length,
+                itemBuilder: (context, index) {
+                  final bill = _bills[index];
+                  return Dismissible(
+                    key: ValueKey(bill.id ?? 'bill_$index'),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      margin: const EdgeInsets.only(bottom: AppTheme.spacingS),
+                      padding: const EdgeInsets.only(right: AppTheme.spacingL),
+                      decoration: BoxDecoration(
+                        color: AppTheme.dangerRed,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                      ),
+                      child: const Icon(
+                        Icons.delete_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                    ),
+                    confirmDismiss: (_) async {
+                      await _deleteBill(bill);
+                      return false;
+                    },
+                    child: _buildBillCard(bill),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpendingSummaryCard() {
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryGreen,
+        borderRadius: BorderRadius.circular(AppTheme.radiusL),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primaryGreen.withValues(alpha: 0.22),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
           Expanded(
-            child: TabBarView(
-              controller: _tabController,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildBillsTab(),
-                _buildChecksTab(),
+                Text(
+                  'Total Spending',
+                  style: AppTheme.bodyMedium.copyWith(
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: AppTheme.spacingXS),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '₹${_totalSpending.toStringAsFixed(2)}',
+                    style: AppTheme.monospaceMedium.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                  ),
+                ),
               ],
+            ),
+          ),
+          const SizedBox(width: AppTheme.spacingM),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+            ),
+            child: Text(
+              '${_bills.length} ${_bills.length == 1 ? 'bill' : 'bills'}',
+              style: AppTheme.labelMedium.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -242,179 +394,163 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     );
   }
 
-  Widget _buildBillsTab() {
-    if (_isLoadingBills && _bills.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: AppTheme.primaryGreen));
-    }
-
-    if (_bills.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _onRefresh,
-        color: AppTheme.primaryGreen,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.5,
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.receipt_long_rounded, size: 64, color: AppTheme.textSecondary),
-                    const SizedBox(height: AppTheme.spacingM),
-                    Text('No bills yet', style: AppTheme.titleMedium.copyWith(color: AppTheme.textSecondary)),
-                    const SizedBox(height: AppTheme.spacingS),
-                    Text('Tap "Check Bill" on home to add your first bill', style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary), textAlign: TextAlign.center),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+  Widget _buildChecksTab() {
+    if (_isLoadingChecks && _checks.isEmpty) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppTheme.primaryGreen),
       );
     }
 
     return RefreshIndicator(
       onRefresh: _onRefresh,
       color: AppTheme.primaryGreen,
-      child: ListView.builder(
+      child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppTheme.spacingL),
-        itemCount: _bills.length,
-        itemBuilder: (context, index) {
-          final bill = _bills[index];
-          return Dismissible(
-            key: ValueKey(bill.id),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: AppTheme.spacingL),
-              decoration: BoxDecoration(
-                color: AppTheme.dangerRed,
-                borderRadius: BorderRadius.circular(AppTheme.radiusM),
+        slivers: [
+          if (_checks.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _buildEmptyState(
+                icon: Icons.balance_rounded,
+                title: 'No scale checks yet',
+                subtitle: 'Tap "Check Scale" on Home to verify a scale',
               ),
-              child: const Icon(Icons.delete_rounded, color: Colors.white, size: 28),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.all(AppTheme.spacingL),
+              sliver: SliverList.builder(
+                itemCount: _checks.length,
+                itemBuilder: (context, index) {
+                  final check = _checks[index];
+                  return Dismissible(
+                    key: ValueKey(check.id ?? 'check_$index'),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      margin: const EdgeInsets.only(bottom: AppTheme.spacingM),
+                      padding: const EdgeInsets.only(right: AppTheme.spacingL),
+                      decoration: BoxDecoration(
+                        color: AppTheme.dangerRed,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                      ),
+                      child: const Icon(
+                        Icons.delete_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                    ),
+                    confirmDismiss: (_) async {
+                      await _deleteCheck(check);
+                      return false;
+                    },
+                    child: _buildCheckCard(check),
+                  );
+                },
+              ),
             ),
-            confirmDismiss: (direction) async {
-              await _deleteBill(bill);
-              return false; // We handle removal in _deleteBill
-            },
-            child: _buildBillCard(bill),
-          );
-        },
+        ],
       ),
     );
   }
 
-  Widget _buildChecksTab() {
-    if (_isLoadingChecks && _checks.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: AppTheme.primaryGreen));
-    }
-
-    if (_checks.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _onRefresh,
-        color: AppTheme.primaryGreen,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.all(AppTheme.spacingXL),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.5,
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.balance_rounded, size: 64, color: AppTheme.textSecondary),
-                    const SizedBox(height: AppTheme.spacingM),
-                    Text('No scale checks yet', style: AppTheme.titleMedium.copyWith(color: AppTheme.textSecondary)),
-                    const SizedBox(height: AppTheme.spacingS),
-                    Text('Tap "Check Scale" on home to verify a scale', style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary), textAlign: TextAlign.center),
-                  ],
-                ),
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spacingL),
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceWhite,
+                borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+                border: Border.all(color: AppTheme.borderColor),
               ),
+              child: Icon(icon, size: 40, color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            Text(
+              title,
+              style: AppTheme.titleMedium.copyWith(color: AppTheme.textPrimary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppTheme.spacingXS),
+            Text(
+              subtitle,
+              style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
+              textAlign: TextAlign.center,
             ),
           ],
         ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _onRefresh,
-      color: AppTheme.primaryGreen,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppTheme.spacingL),
-        itemCount: _checks.length,
-        itemBuilder: (context, index) {
-          final check = _checks[index];
-          return Dismissible(
-            key: ValueKey(check.id),
-            direction: DismissDirection.endToStart,
-            background: Container(
-              alignment: Alignment.centerRight,
-              padding: const EdgeInsets.only(right: AppTheme.spacingL),
-              decoration: BoxDecoration(
-                color: AppTheme.dangerRed,
-                borderRadius: BorderRadius.circular(AppTheme.radiusM),
-              ),
-              child: const Icon(Icons.delete_rounded, color: Colors.white, size: 28),
-            ),
-            confirmDismiss: (direction) async {
-              await _deleteCheck(check);
-              return false;
-            },
-            child: _buildCheckCard(check),
-          );
-        },
       ),
     );
   }
 
   Widget _buildBillCard(Bill bill) {
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
-      margin: const EdgeInsets.only(bottom: AppTheme.spacingM),
-      shape: RoundedRectangleBorder(
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppTheme.spacingS),
+      padding: const EdgeInsets.all(AppTheme.spacingM),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
         borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        side: BorderSide(color: AppTheme.borderColor),
+        border: Border.all(color: AppTheme.borderColor),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingM),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryGreen.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(AppTheme.radiusS),
+            ),
+            child: const Icon(
+              Icons.shopping_basket_rounded,
+              color: AppTheme.primaryGreen,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: AppTheme.spacingM),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(AppTheme.spacingS),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryGreen.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(AppTheme.radiusS),
-                  ),
-                  child: Icon(Icons.shopping_basket_rounded, color: AppTheme.primaryGreen, size: 24),
-                ),
-                const SizedBox(width: AppTheme.spacingM),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(bill.itemName, style: AppTheme.titleMedium),
-                      Text(
-                        '${_formatDate(bill.createdAt)}  •  ${bill.weightGrams.toStringAsFixed(0)} g @ ₹${bill.ratePerKg.toStringAsFixed(0)}/kg',
-                        style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
                 Text(
-                  '₹${bill.totalAmount.toStringAsFixed(2)}',
-                  style: AppTheme.monospaceLarge.copyWith(fontWeight: FontWeight.w700, color: AppTheme.textPrimary),
+                  bill.itemName,
+                  style: AppTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${_formatDate(bill.createdAt)} · ${bill.weightGrams.toStringAsFixed(0)} g @ ₹${bill.ratePerKg.toStringAsFixed(0)}/kg',
+                  style: AppTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: AppTheme.spacingS),
+          Flexible(
+            flex: 0,
+            child: Text(
+              '₹${bill.totalAmount.toStringAsFixed(2)}',
+              style: AppTheme.titleMedium.copyWith(
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -427,66 +563,115 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     final uiStatus = ui_banner.mapToUiStatus(coreStatus);
     final statusColor = StatusColors.getStatusColor(uiStatus);
 
-    return Card(
-      elevation: 0,
-      color: AppTheme.surfaceWhite,
+    return Container(
       margin: const EdgeInsets.only(bottom: AppTheme.spacingM),
-      shape: RoundedRectangleBorder(
+      padding: const EdgeInsets.all(AppTheme.spacingM),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceWhite,
         borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        side: BorderSide(color: statusColor.withValues(alpha: 0.3), width: 2),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingM),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                ui_banner.ScaleStatusChip(
-                  status: uiStatus,
-                  confirmedTwice: check.confirmedTwice,
-                  compact: true,
-                ),
-                const SizedBox(width: AppTheme.spacingM),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _formatDate(check.createdAt),
-                        style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
-                      ),
-                      Text(
-                        'Phone: ${check.phoneWeight.toStringAsFixed(0)}g  •  Step: ${check.stepSize.toInt()}g',
-                        style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary, fontFamily: 'monospace'),
-                      ),
-                    ],
-                  ),
-                ),
-                if (check.estimatedOvercharge != null && check.estimatedOvercharge! > 0)
-                  Text(
-                    '₹${check.estimatedOvercharge!.toStringAsFixed(2)} overcharge',
-                    style: AppTheme.bodyMedium.copyWith(color: AppTheme.dangerRed, fontWeight: FontWeight.w600),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppTheme.spacingM),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildCheckDetail('k', check.factorK.toStringAsFixed(4)),
-                _buildCheckDetail('b', '${check.offsetB.toStringAsFixed(1)}g'),
-                _buildCheckDetail('W', '${check.goodsWeight.toStringAsFixed(0)}g'),
-              ],
-            ),
-            if (check.ratePerKg > 0) ...[
-              const SizedBox(height: AppTheme.spacingM),
-              Divider(color: AppTheme.borderColor),
-              const SizedBox(height: AppTheme.spacingM),
-              Text('Rate: ₹${check.ratePerKg.toStringAsFixed(0)}/kg', style: AppTheme.bodyMedium),
-            ],
-          ],
+        border: Border.all(
+          color: statusColor.withValues(alpha: 0.3),
+          width: 1.5,
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ui_banner.ScaleStatusChip(
+                status: uiStatus,
+                confirmedTwice: check.confirmedTwice,
+                compact: true,
+              ),
+              const SizedBox(width: AppTheme.spacingM),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _formatDate(check.createdAt),
+                      style: AppTheme.bodySmall.copyWith(
+                        color: AppTheme.textSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      'Phone: ${check.phoneWeight.toStringAsFixed(0)}g · Step: ${check.stepSize.toInt()}g',
+                      style: AppTheme.bodySmall.copyWith(
+                        color: AppTheme.textSecondary,
+                        fontFamily: 'monospace',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (check.estimatedOvercharge > 0) ...[
+                const SizedBox(width: AppTheme.spacingS),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTheme.spacingS,
+                      vertical: AppTheme.spacingXS,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.dangerRed.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusS),
+                    ),
+                    child: Text(
+                      '+₹${check.estimatedOvercharge.toStringAsFixed(2)}',
+                      style: AppTheme.labelMedium.copyWith(
+                        color: AppTheme.dangerRed,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppTheme.spacingM),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppTheme.spacingS,
+              horizontal: AppTheme.spacingM,
+            ),
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceGrey,
+              borderRadius: BorderRadius.circular(AppTheme.radiusS),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildCheckDetail('k', check.factorK.toStringAsFixed(4)),
+                ),
+                Expanded(
+                  child: _buildCheckDetail(
+                      'b', '${check.offsetB.toStringAsFixed(1)}g'),
+                ),
+                Expanded(
+                  child: _buildCheckDetail(
+                      'W', '${check.goodsWeight.toStringAsFixed(0)}g'),
+                ),
+              ],
+            ),
+          ),
+          if (check.ratePerKg > 0) ...[
+            const SizedBox(height: AppTheme.spacingS),
+            Text(
+              'Rate: ₹${check.ratePerKg.toStringAsFixed(0)}/kg',
+              style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -494,9 +679,22 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
   Widget _buildCheckDetail(String label, String value) {
     return Column(
       children: [
-        Text(label, style: AppTheme.labelSmall.copyWith(color: AppTheme.textSecondary)),
+        Text(
+          label,
+          style: AppTheme.labelSmall.copyWith(color: AppTheme.textSecondary),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         const SizedBox(height: 2),
-        Text(value, style: AppTheme.monospaceSmall.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+          value,
+          style: AppTheme.monospaceSmall.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ],
     );
   }

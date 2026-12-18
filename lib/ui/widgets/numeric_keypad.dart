@@ -226,27 +226,27 @@ class _NumericKeypadState extends State<NumericKeypad> with TickerProviderStateM
             children: [
               // Row 1: 1, 2, 3
               _buildKeyRow([
-                _KeypadKeyData('1', '1', 0),
-                _KeypadKeyData('2', '2', 1),
-                _KeypadKeyData('3', '3', 2),
+                _KeypadKeyData('1', '1', 0, onTap: (idx) => _onKeyTap(idx, '1')),
+                _KeypadKeyData('2', '2', 1, onTap: (idx) => _onKeyTap(idx, '2')),
+                _KeypadKeyData('3', '3', 2, onTap: (idx) => _onKeyTap(idx, '3')),
               ], primaryColor, colorScheme),
 
               const SizedBox(height: 8),
 
               // Row 2: 4, 5, 6
               _buildKeyRow([
-                _KeypadKeyData('4', '4', 3),
-                _KeypadKeyData('5', '5', 4),
-                _KeypadKeyData('6', '6', 5),
+                _KeypadKeyData('4', '4', 3, onTap: (idx) => _onKeyTap(idx, '4')),
+                _KeypadKeyData('5', '5', 4, onTap: (idx) => _onKeyTap(idx, '5')),
+                _KeypadKeyData('6', '6', 5, onTap: (idx) => _onKeyTap(idx, '6')),
               ], primaryColor, colorScheme),
 
               const SizedBox(height: 8),
 
               // Row 3: 7, 8, 9
               _buildKeyRow([
-                _KeypadKeyData('7', '7', 6),
-                _KeypadKeyData('8', '8', 7),
-                _KeypadKeyData('9', '9', 8),
+                _KeypadKeyData('7', '7', 6, onTap: (idx) => _onKeyTap(idx, '7')),
+                _KeypadKeyData('8', '8', 7, onTap: (idx) => _onKeyTap(idx, '8')),
+                _KeypadKeyData('9', '9', 8, onTap: (idx) => _onKeyTap(idx, '9')),
               ], primaryColor, colorScheme),
 
               const SizedBox(height: 8),
@@ -259,8 +259,9 @@ class _NumericKeypadState extends State<NumericKeypad> with TickerProviderStateM
                   9,
                   enabled: widget.allowDecimal,
                   icon: widget.allowDecimal ? null : Icons.lock_outline_rounded,
+                  onTap: (idx) => _onKeyTap(idx, '.'),
                 ),
-                _KeypadKeyData('0', '0', 10),
+                _KeypadKeyData('0', '0', 10, onTap: (idx) => _onKeyTap(idx, '0')),
                 _KeypadKeyData(
                   '',
                   'backspace',
@@ -558,19 +559,25 @@ class NumericKeypadBottomSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.bottomSheet),
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
         ),
-      ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+        decoration: BoxDecoration(
+          color: colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppRadius.bottomSheet),
+          ),
+        ),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
           // Drag handle
           Container(
             width: 40,
@@ -624,8 +631,10 @@ class NumericKeypadBottomSheet extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: AppSpacing.lg),
-        ],
+              const SizedBox(height: AppSpacing.lg),
+            ],
+          ),
+        ),
       ),
     );
   }

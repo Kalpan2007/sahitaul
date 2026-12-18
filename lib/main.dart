@@ -8,7 +8,6 @@ import 'providers/scan_provider.dart';
 import 'app_router.dart';
 import 'utils/app_theme.dart' show lightTheme, darkTheme;
 import 'ui/screens/setup_screen.dart';
-import 'ui/screens/home_screen.dart';
 
 void main() {
   runApp(const SahiTaulApp());
@@ -29,7 +28,7 @@ class SahiTaulApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: lightTheme,
         darkTheme: darkTheme,
-        themeMode: ThemeMode.system,
+        themeMode: ThemeMode.light,
         onGenerateRoute: AppRouter.generateRoute,
         initialRoute: SetupScreen.routeName,
       ),
