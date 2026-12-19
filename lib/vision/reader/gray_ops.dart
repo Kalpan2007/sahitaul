@@ -189,6 +189,53 @@ class BinaryImage {
   }
 }
 
+/// 3x3 morphological closing (dilate then erode) to bridge 1px gaps between
+/// 7-segment bars without thickening digits or merging separate digits.
+BinaryImage morphClose(BinaryImage src) {
+  final w = src.width;
+  final h = src.height;
+  final dil = Uint8List(w * h);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var on = 0;
+      for (var dy = -1; dy <= 1 && on == 0; dy++) {
+        final yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (var dx = -1; dx <= 1; dx++) {
+          final xx = x + dx;
+          if (xx >= 0 && xx < w && src.bits[yy * w + xx] == 1) {
+            on = 1;
+            break;
+          }
+        }
+      }
+      dil[y * w + x] = on;
+    }
+  }
+  final out = Uint8List(w * h);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      var all = 1;
+      for (var dy = -1; dy <= 1 && all == 1; dy++) {
+        final yy = y + dy;
+        if (yy < 0 || yy >= h) {
+          all = 0;
+          break;
+        }
+        for (var dx = -1; dx <= 1; dx++) {
+          final xx = x + dx;
+          if (xx < 0 || xx >= w || dil[yy * w + xx] == 0) {
+            all = 0;
+            break;
+          }
+        }
+      }
+      out[y * w + x] = all;
+    }
+  }
+  return BinaryImage(w, h, out);
+}
+
 /// Adaptive threshold. A pixel is ink when it differs from the local mean,
 /// in the [polarity] direction (+1 brighter = LED, -1 darker = LCD), by
 /// more than [fraction] of the local contrast (mean to the local extreme)
