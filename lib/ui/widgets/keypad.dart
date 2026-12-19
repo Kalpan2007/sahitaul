@@ -338,7 +338,7 @@ class _Key extends StatelessWidget {
               : Text(
                   label,
                   style: const TextStyle(
-                    fontFamily: appFont,
+                    fontFamily: numberFont,
                     fontSize: 30,
                     fontWeight: FontWeight.w700,
                   ),

@@ -33,7 +33,9 @@ class ReadingSession {
   bool add(FrameReading reading, Duration t) {
     if (phase != SessionPhase.searching) return false;
     last = reading;
-    if (reading.text != null || reading.digitBoxes.isNotEmpty) {
+    // Digits count as seen only when every one was read. Shapes that match
+    // no digit (a touchpad, buttons) mean the user is still aiming.
+    if (reading.text != null) {
       _digitsSince ??= t;
     }
     final stable = voter.add(reading.grams);

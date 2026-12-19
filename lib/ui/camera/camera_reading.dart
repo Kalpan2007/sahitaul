@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../app_state.dart';
-import '../../data/models.dart';
 import '../../vision/digit_reader.dart';
 import '../../vision/isolate_reader.dart';
 import '../i18n.dart';
@@ -35,13 +34,7 @@ Future<double?> readWeightWithCamera(BuildContext context) async {
   final outcome = await Navigator.of(context).push<CameraOutcome>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => CameraReadingScreen(
-        reader: reader,
-        kgDisplay: state.displayUnit == DisplayUnit.kilograms,
-        onUnitChanged: (kg) => state.setDisplayUnit(
-          kg ? DisplayUnit.kilograms : DisplayUnit.grams,
-        ),
-      ),
+      builder: (_) => CameraReadingScreen(reader: reader),
     ),
   );
   await reader.dispose();

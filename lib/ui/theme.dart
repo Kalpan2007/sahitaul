@@ -2,26 +2,36 @@ import 'package:flutter/material.dart';
 
 import '../core/scale_check.dart';
 
-/// Brand colours from the concept video, plus the PRD §9 verdict colours.
+/// "Bazaar Bright" theme: Hindi-first market warmth with sunlight-level
+/// contrast. Each colour has one job:
+/// - ink: text, 2 px borders and the main button
+/// - marketYellow (marigold): the phone test weight, and accent text on ink
+/// - deepGreen (teal): logo, links and small brand icons only
+/// - verdict colours: scale results only, always with icon and word
 class AppColors {
   AppColors._();
 
-  static const marketYellow = Color(0xFFF7B80C);
-  static const deepGreen = Color(0xFF0E4A38);
-  static const deepGreenLight = Color(0xFF1B6B53);
-  static const cream = Color(0xFFFFF4DC);
-  static const creamDark = Color(0xFFF3E3BD);
-  static const tomato = Color(0xFFD4321C);
+  static const marketYellow = Color(0xFFF5B300);
+  static const deepGreen = Color(0xFF0B5E52);
+  static const deepGreenLight = Color(0xFF1F7A6C);
+  static const cream = Color(0xFFFFF8EC);
+  static const creamDark = Color(0xFFEFE3CC);
+  static const tomato = Color(0xFFB00020);
 
-  static const ink = Color(0xFF1E2A24);
-  static const inkMuted = Color(0xFF5A685F);
+  static const ink = Color(0xFF0B1F1E);
+  static const inkMuted = Color(0xFF3D4A48);
   static const card = Colors.white;
   static const line = Color(0xFFE8DCC0);
 
   // PRD §9: always shown with the word, never colour alone.
-  static const verdictGreen = Color(0xFF16A34A);
-  static const verdictYellow = Color(0xFFD97706);
-  static const verdictRed = Color(0xFFDC2626);
+  // Dark enough for white text at 7:1 on a solid banner.
+  static const verdictGreen = Color(0xFF0A5C27);
+  static const verdictYellow = Color(0xFF9A3412);
+  static const verdictRed = Color(0xFFB00020);
+
+  /// Bright green for marks drawn over the dark camera preview, where
+  /// verdictGreen would disappear.
+  static const liveGreen = Color(0xFF4ADE80);
 
   static Color verdict(ScaleStatus s) => switch (s) {
     ScaleStatus.green => verdictGreen,
@@ -43,21 +53,30 @@ class AppSpace {
   static const m = 16.0;
   static const l = 24.0;
   static const xl = 32.0;
-  static const radius = 20.0;
-  static const radiusSmall = 14.0;
+  static const radius = 16.0;
+  static const radiusSmall = 12.0;
 
   /// Minimum height for the one main button on each screen.
   static const mainButtonHeight = 60.0;
 }
 
+/// Titles (Hindi and Latin).
 const String appFont = 'Baloo2';
+
+/// Body text and labels (Hindi and Latin).
+const String bodyFont = 'Hind';
+
+/// Every number: 1/7 and 0/8 can't be confused. Has no Devanagari or ₹,
+/// so those fall back to Hind.
+const String numberFont = 'AtkinsonHyperlegible';
 
 /// Big weight/rupee numbers.
 const TextStyle bigNumberStyle = TextStyle(
-  fontFamily: appFont,
+  fontFamily: numberFont,
+  fontFamilyFallback: [bodyFont],
   fontSize: 48,
   height: 1.05,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w700,
   color: AppColors.ink,
   fontFeatures: [FontFeature.tabularFigures()],
 );
@@ -65,7 +84,7 @@ const TextStyle bigNumberStyle = TextStyle(
 ThemeData buildAppTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.deepGreen,
-    primary: AppColors.deepGreen,
+    primary: AppColors.ink,
     onPrimary: Colors.white,
     secondary: AppColors.marketYellow,
     onSecondary: AppColors.ink,
@@ -90,11 +109,23 @@ ThemeData buildAppTheme() {
     labelMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
     labelSmall: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
   );
-  final text = base.apply(
-    fontFamily: appFont,
+  final body = base.apply(
+    fontFamily: bodyFont,
     bodyColor: AppColors.ink,
     displayColor: AppColors.ink,
   );
+  TextStyle? title(TextStyle? s) => s?.copyWith(fontFamily: appFont);
+  final text = body.copyWith(
+    displayLarge: title(body.displayLarge),
+    displayMedium: title(body.displayMedium),
+    displaySmall: title(body.displaySmall),
+    headlineMedium: title(body.headlineMedium),
+    headlineSmall: title(body.headlineSmall),
+    titleLarge: title(body.titleLarge),
+    titleMedium: title(body.titleMedium),
+    titleSmall: title(body.titleSmall),
+  );
+  const border = BorderSide(color: AppColors.ink, width: 2);
 
   final shape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(AppSpace.radiusSmall),
@@ -103,7 +134,7 @@ ThemeData buildAppTheme() {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    fontFamily: appFont,
+    fontFamily: bodyFont,
     textTheme: text,
     scaffoldBackgroundColor: AppColors.cream,
     appBarTheme: AppBarTheme(
@@ -120,12 +151,12 @@ ThemeData buildAppTheme() {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpace.radius),
-        side: const BorderSide(color: AppColors.line),
+        side: border,
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.deepGreen,
+        backgroundColor: AppColors.ink,
         foregroundColor: Colors.white,
         disabledBackgroundColor: AppColors.creamDark,
         disabledForegroundColor: AppColors.inkMuted,
@@ -136,9 +167,9 @@ ThemeData buildAppTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.deepGreen,
+        foregroundColor: AppColors.ink,
         minimumSize: const Size(64, 52),
-        side: const BorderSide(color: AppColors.deepGreen, width: 1.5),
+        side: border,
         textStyle: text.labelMedium,
         shape: shape,
       ),
@@ -163,26 +194,26 @@ ThemeData buildAppTheme() {
       fillColor: Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppSpace.radiusSmall),
-        borderSide: const BorderSide(color: AppColors.line),
+        borderSide: border,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppSpace.radiusSmall),
-        borderSide: const BorderSide(color: AppColors.line),
+        borderSide: border,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppSpace.radiusSmall),
-        borderSide: const BorderSide(color: AppColors.deepGreen, width: 2),
+        borderSide: const BorderSide(color: AppColors.deepGreen, width: 3),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.deepGreen,
+      backgroundColor: AppColors.ink,
       contentTextStyle: text.bodyMedium?.copyWith(color: Colors.white),
       shape: shape,
     ),
     tabBarTheme: TabBarThemeData(
-      labelColor: AppColors.deepGreen,
+      labelColor: AppColors.ink,
       unselectedLabelColor: AppColors.inkMuted,
       indicatorColor: AppColors.marketYellow,
       labelStyle: text.labelMedium,

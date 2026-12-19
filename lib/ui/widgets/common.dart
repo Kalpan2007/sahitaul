@@ -43,8 +43,8 @@ class ValueTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppSpace.radius),
             border: Border.all(
-              color: highlight ? AppColors.marketYellow : AppColors.line,
-              width: highlight ? 2 : 1,
+              color: highlight ? AppColors.marketYellow : AppColors.ink,
+              width: 2,
             ),
           ),
           child: Row(

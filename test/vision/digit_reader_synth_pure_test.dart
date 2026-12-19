@@ -14,13 +14,19 @@ class Score {
   Duration total = Duration.zero;
 }
 
-Score runSet(int seed, int count, {bool hard = false}) {
+Score runSet(int seed, int count, {bool hard = false, List<double>? tilts}) {
   final r = math.Random(seed);
   final s = Score();
   for (var i = 0; i < count; i++) {
     final (text, kg) = randomReading(r);
-    final d = renderDisplay(text, kg, r, hard: hard);
-    final got = readDisplay(d.image, kgDisplay: kg);
+    final d = renderDisplay(
+      text,
+      kg,
+      r,
+      hard: hard,
+      tiltDegrees: tilts?[i % tilts.length],
+    );
+    final got = readDisplay(d.image);
     s.n++;
     if (got.elapsed > s.slowest) s.slowest = got.elapsed;
     s.total += got.elapsed;
@@ -72,6 +78,28 @@ void main() {
     expect(s.confidentWrong / s.n, lessThanOrEqualTo(0.02));
   });
 
+  // A phone held at an angle to the display, like the reported photo of a
+  // balance with its digits sloping about 15°.
+  test('tilted displays up to 15°: read, never confidently wrong', () {
+    final s = runSet(15, 240, tilts: const [8, -8, 10, -10, 12, -12, 15, -15]);
+    report('tilted synthetic', s);
+    expect(s.right / s.n, greaterThanOrEqualTo(0.9));
+    expect(s.confidentWrong / s.n, lessThanOrEqualTo(0.02));
+  });
+
+  // A display never shows a leading zero ("0520"). Seeing one means the
+  // decimal point was missed: "0.520" read as 520 g would be 1000× wrong.
+  test('a leading zero gives no value (decimal point missed)', () {
+    final r = math.Random(5);
+    for (final text in ['0520', '00', '0050', '01']) {
+      final d = renderDisplay(text, false, r);
+      final got = readDisplay(d.image);
+      expect(got.grams, isNull, reason: 'read ${got.text} from $text');
+    }
+    final zero = renderDisplay('0', false, r);
+    expect(readDisplay(zero.image).grams, 0);
+  });
+
   test('known readings', () {
     final r = math.Random(1);
     for (final (text, kg) in [
@@ -85,23 +113,30 @@ void main() {
       ('7.007', true),
     ]) {
       final d = renderDisplay(text, kg, r);
-      final got = readDisplay(d.image, kgDisplay: kg);
+      final got = readDisplay(d.image);
       expect(got.text, text, reason: '${d.style} note=${got.note}');
       expect(got.grams, closeTo(d.grams, 0.05));
     }
   });
 
-  test('unit mismatch is not read as a number', () {
+  // The display's own format says its unit: 3 decimals is kg, no decimal
+  // point is grams. Other formats are not guessed at.
+  test('the unit comes from the display format', () {
     final r = math.Random(3);
-    final d = renderDisplay('1.100', true, r);
-    expect(readDisplay(d.image, kgDisplay: false).grams, isNull);
+    expect(readDisplay(renderDisplay('1.100', true, r).image).grams, 1100);
+    expect(readDisplay(renderDisplay('0.520', true, r).image).grams, 520);
+    expect(readDisplay(renderDisplay('520', false, r).image).grams, 520);
+    for (final text in ['52.8', '1.10', '12.5']) {
+      final got = readDisplay(renderDisplay(text, false, r).image);
+      expect(got.grams, isNull, reason: 'read ${got.text} from $text');
+    }
   });
 
   test('blank image is unreadable', () {
     final r = math.Random(4);
     final d = renderDisplay('8', false, r);
     d.image.pixels.fillRange(0, d.image.pixels.length, 128);
-    final got = readDisplay(d.image, kgDisplay: false);
+    final got = readDisplay(d.image);
     expect(got.grams, isNull);
   });
 }

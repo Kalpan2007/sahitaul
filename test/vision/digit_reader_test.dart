@@ -51,7 +51,7 @@ void main() {
             final kg = m[3] == 'kg';
             final value = double.parse(m[2]!);
             final want = kg ? value * 1000 : value;
-            final got = readDisplay(await _decode(f), kgDisplay: kg);
+            final got = readDisplay(await _decode(f));
             if (got.grams != null && (got.grams! - want).abs() < 0.05) {
               right++;
             } else {

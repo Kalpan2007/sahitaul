@@ -66,6 +66,26 @@ void main() {
     expect(s.phase, SessionPhase.gaveUp);
   });
 
+  // Found on the phone: pointing at a laptop touchpad, its edges came back
+  // as digit boxes that matched no digit ("????"). That started the 3 s
+  // limit and closed the camera while the user was still aiming.
+  test('shapes that match no digit do not start the 3 s limit', () {
+    final s = ReadingSession();
+    const junk = FrameReading(
+      text: null,
+      grams: null,
+      minConfidence: 0,
+      digitBoxes: [(0, 0, 10, 20), (12, 0, 10, 20)],
+      note: 'a digit did not match: ??',
+    );
+    s.add(junk, ms(500));
+    s.add(junk, ms(1000));
+    expect(s.tick(ms(4000)), isFalse);
+    expect(s.tick(ms(7999)), isFalse);
+    expect(s.tick(ms(8000)), isTrue);
+    expect(s.phase, SessionPhase.gaveUp);
+  });
+
   test('gives up when no digits are seen for 8 s', () {
     final s = ReadingSession();
     s.add(nothing, ms(1000));
