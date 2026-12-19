@@ -18,11 +18,19 @@ class YPlane {
     required this.width,
     required this.height,
     required this.rowStride,
+    this.uBytes,
+    this.vBytes,
+    this.uvRowStride = 0,
+    this.uvPixelStride = 1,
   });
   final Uint8List bytes;
   final int width;
   final int height;
   final int rowStride;
+  final Uint8List? uBytes;
+  final Uint8List? vBytes;
+  final int uvRowStride;
+  final int uvPixelStride;
 }
 
 /// A rectangle in 0–1 coordinates.
@@ -95,8 +103,13 @@ GrayImage cropUpright(
   final h = plane.height;
   final stride = plane.rowStride;
   final bytes = plane.bytes;
+  final uBytes = plane.uBytes;
+  final vBytes = plane.vBytes;
+  final uvStride = plane.uvRowStride;
+  final uvPixStride = math.max(1, plane.uvPixelStride);
+  final hasChroma = uBytes != null && vBytes != null && uvStride > 0;
 
-  int sensorIndex(int xu, int yu) {
+  int samplePixel(int xu, int yu) {
     final int sx, sy;
     switch (rot) {
       case 90:
@@ -112,7 +125,27 @@ GrayImage cropUpright(
         sx = xu;
         sy = yu;
     }
-    return sy * stride + sx;
+    final yi = sy * stride + sx;
+    if (yi < 0 || yi >= bytes.length) return -1;
+    final yVal = bytes[yi];
+    if (!hasChroma) return yVal;
+
+    final uvIdx = (sy >> 1) * uvStride + (sx >> 1) * uvPixStride;
+    if (uvIdx < 0 || uvIdx >= uBytes.length || uvIdx >= vBytes.length) {
+      return yVal;
+    }
+    final uVal = uBytes[uvIdx];
+    final vVal = vBytes[uvIdx];
+    // Boost glowing Red LEDs (high V) and Green LEDs (low V, low U)
+    // while leaving neutral gray/white reflections & LCDs untouched.
+    final redBoost = vVal > 136 ? ((vVal - 136) * 2.4).round() : 0;
+    final greenBoost = (vVal < 122 && uVal < 125)
+        ? (((122 - vVal) * 1.6) + ((125 - uVal) * 1.1)).round()
+        : 0;
+    final chromaBoost = math.max(redBoost, greenBoost);
+    // Only boost bright pixels (glowing LEDs); keep dark LCD digits untouched.
+    if (yVal < 90 || chromaBoost < 14) return yVal;
+    return math.min(255, (yVal * 0.65).round() + chromaBoost);
   }
 
   for (var oy = 0; oy < oh; oy++) {
@@ -125,9 +158,9 @@ GrayImage cropUpright(
         for (var dx = 0; dx < step; dx++) {
           final xu = x0 + ox * step + dx;
           if (xu >= uw) break;
-          final i = sensorIndex(xu, yu);
-          if (i < bytes.length) {
-            sum += bytes[i];
+          final px = samplePixel(xu, yu);
+          if (px >= 0) {
+            sum += px;
             n++;
           }
         }
