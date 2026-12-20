@@ -45,4 +45,10 @@ abstract class TrustMapRepository {
     String? area,
     bool isTest = false,
   }) async {}
+
+  /// Claims a PASSING shop and optionally links its UPI ID.
+  Future<ClaimShopResult> claimShop({
+    required String shopId,
+    String? upiId,
+  }) async => const ClaimShopResult(claimed: false, reason: 'NOT_SUPPORTED');
 }

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app_state.dart';
 import '../../core/price_board.dart';
+import '../../core/shop_share.dart';
 import '../../core/trust_map_rules.dart';
+import '../../core/upi_bill.dart';
 import '../../map/location_source.dart';
 import '../../map/map_models.dart';
 import '../i18n.dart';
@@ -55,6 +58,7 @@ class _MapScreenState extends State<MapScreen> {
   GpsFix? _fix;
   bool _showList = false;
   bool _showBhaav = false;
+  bool _verifiedOnly = false;
 
   @override
   void initState() {
@@ -106,10 +110,17 @@ class _MapScreenState extends State<MapScreen> {
     setState(() => _loading = false);
   }
 
+  List<ShopOnMap> get _visibleShops => _verifiedOnly
+      ? [
+          for (final s in _shops)
+            if (isSahiTaulVerified(s.stats)) s,
+        ]
+      : _shops;
+
   List<(ShopOnMap, double?)> get _sorted {
     final fix = _fix;
     final list = [
-      for (final s in _shops)
+      for (final s in _visibleShops)
         (
           s,
           fix == null
@@ -121,6 +132,65 @@ class _MapScreenState extends State<MapScreen> {
     return list;
   }
 
+  Future<void> _shareShop(ShopOnMap shop) async {
+    final state = AppScope.read(context);
+    final text = buildShopShareText(
+      shopName: shop.shop.name,
+      area: shop.shop.area,
+      stats: shop.stats,
+      latestCheckLabel: shop.latestCheckAt == null
+          ? null
+          : formatMapDate(shop.latestCheckAt!),
+    );
+    final shared = await state.services.shareAndPay.shareText(
+      text,
+      subject: '${shop.shop.name} · SahiTaul',
+    );
+    if (!shared && mounted) {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Shop card copied to clipboard.')),
+      );
+    }
+  }
+
+  Future<void> _claimShop(ShopOnMap shop) async {
+    final upi = await showDialog<String?>(
+      context: context,
+      builder: (_) => _ClaimShopDialog(shopName: shop.shop.name),
+    );
+    if (upi == null || !mounted) return; // null = cancelled; '' = no UPI
+    final state = AppScope.read(context);
+    try {
+      final res = await state.mapSync!.repo.claimShop(
+        shopId: shop.shop.id,
+        upiId: upi.isEmpty ? null : upi,
+      );
+      if (!mounted) return;
+      if (res.claimed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Shop claimed! Verified badge active.')),
+        );
+        await _load();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(res.reason ?? 'Could not claim shop.')),
+        );
+      }
+    } on MapOffline {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(MapS.needsInternet.en)));
+    } on MapServerError catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   void _openShop(ShopOnMap shop) {
     showModalBottomSheet<void>(
       context: context,
@@ -129,6 +199,11 @@ class _MapScreenState extends State<MapScreen> {
       builder: (sheet) => SafeArea(
         child: ShopCard(
           shop: shop,
+          onShare: () => _shareShop(shop),
+          onClaim: () {
+            Navigator.of(sheet).pop();
+            _claimShop(shop);
+          },
           onCheckScale: () {
             Navigator.of(sheet).pop();
             Navigator.of(context).push(
@@ -230,12 +305,43 @@ class _MapScreenState extends State<MapScreen> {
         ),
       );
     }
+    final summary = summarizeNeighbourhood([for (final s in _shops) s.stats]);
     return Column(
       children: [
         if (_locationMessage != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: NoticeLine(text: _locationMessage!),
+          ),
+        if (!_showBhaav)
+          Container(
+            key: const Key('neighbourhood_summary'),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            color: AppColors.cream,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.groups_rounded,
+                  size: 18,
+                  color: AppColors.deepGreen,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    summary.headline,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                FilterChip(
+                  key: const Key('filter_verified'),
+                  label: const Text('Verified'),
+                  selected: _verifiedOnly,
+                  onSelected: (v) => setState(() => _verifiedOnly = v),
+                ),
+              ],
+            ),
           ),
         Expanded(
           child: _showBhaav
@@ -276,7 +382,7 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ),
               ),
-            for (final s in _shops)
+            for (final s in _visibleShops)
               Marker(
                 point: LatLng(s.shop.lat, s.shop.lng),
                 width: 210,
@@ -512,6 +618,78 @@ class _AddPriceDialogState extends State<_AddPriceDialog> {
             Navigator.of(context).pop((_item.text.trim(), rate));
           },
           child: const Text('Share'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ClaimShopDialog extends StatefulWidget {
+  const _ClaimShopDialog({required this.shopName});
+  final String shopName;
+
+  @override
+  State<_ClaimShopDialog> createState() => _ClaimShopDialogState();
+}
+
+class _ClaimShopDialogState extends State<_ClaimShopDialog> {
+  final _upi = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _upi.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const Key('claim_shop_dialog'),
+      title: Text('Claim ${widget.shopName}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Your shop has earned SahiTaul Verified status. Optionally link your UPI ID so customers can pay exact bills.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('claim_upi_field'),
+            controller: _upi,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: 'Shop UPI ID (optional)',
+              hintText: 'shop@okaxis',
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('claim_shop_confirm'),
+          onPressed: () {
+            final raw = _upi.text.trim();
+            if (raw.isNotEmpty) {
+              final parsed = extractUpiPayee(raw);
+              if (parsed == null) {
+                setState(
+                  () => _error = 'Enter a valid UPI ID (e.g. name@bank).',
+                );
+                return;
+              }
+              Navigator.of(context).pop(parsed.pa);
+              return;
+            }
+            Navigator.of(context).pop('');
+          },
+          child: const Text('Claim'),
         ),
       ],
     );

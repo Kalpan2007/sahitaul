@@ -11,6 +11,8 @@ class Shop {
     required this.lat,
     required this.lng,
     this.isTest = false,
+    this.upiId,
+    this.isClaimed = false,
   });
 
   final String id;
@@ -21,6 +23,8 @@ class Shop {
 
   /// Added during testing: always shows a "Test" tag (PRD §9.8).
   final bool isTest;
+  final String? upiId;
+  final bool isClaimed;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -29,6 +33,8 @@ class Shop {
     'lat': lat,
     'lng': lng,
     'is_test': isTest,
+    if (upiId != null) 'upi_id': upiId,
+    if (isClaimed) 'is_claimed': isClaimed,
   };
 
   factory Shop.fromJson(Map<String, Object?> j) => Shop(
@@ -38,6 +44,8 @@ class Shop {
     lat: (j['lat'] as num).toDouble(),
     lng: (j['lng'] as num).toDouble(),
     isTest: (j['is_test'] as bool?) ?? false,
+    upiId: j['upi_id'] as String?,
+    isClaimed: (j['is_claimed'] as bool?) ?? (j['claimed_at'] != null),
   );
 }
 
@@ -303,5 +311,16 @@ class PriceBoardEntry {
     medianRate: (j['median_rate'] as num).toDouble(),
     reportCount: (j['report_count'] as num).toInt(),
     latestAt: DateTime.parse(j['latest_at'] as String),
+  );
+}
+
+class ClaimShopResult {
+  const ClaimShopResult({required this.claimed, this.reason});
+  final bool claimed;
+  final String? reason;
+
+  factory ClaimShopResult.fromJson(Map<String, Object?> j) => ClaimShopResult(
+    claimed: j['claimed'] as bool,
+    reason: j['reason'] as String?,
   );
 }

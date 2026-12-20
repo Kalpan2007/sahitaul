@@ -48,7 +48,7 @@ class SupabaseTrustMapRepository implements TrustMapRepository {
     await ensureSignedIn();
     final shops = await _client
         .from('shops')
-        .select('id, name, area, lat, lng, is_test');
+        .select('id, name, area, lat, lng, is_test, upi_id, claimed_at');
     final stats = await _client.rpc<List<dynamic>>('shop_stats');
     final byId = {for (final s in stats) (s as Map)['shop_id'] as String: s};
     return [
@@ -182,4 +182,15 @@ class SupabaseTrustMapRepository implements TrustMapRepository {
       },
     );
   });
+
+  @override
+  Future<ClaimShopResult> claimShop({required String shopId, String? upiId}) =>
+      _guard(() async {
+        await ensureSignedIn();
+        final r = await _client.rpc<Map<String, dynamic>>(
+          'claim_shop',
+          params: {'p_shop_id': shopId, 'p_upi_id': upiId},
+        );
+        return ClaimShopResult.fromJson(r);
+      });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/shop_share.dart';
 import '../../core/trust_map_rules.dart';
 import '../../map/map_models.dart';
 import '../i18n.dart';
@@ -137,14 +138,23 @@ class TestTag extends StatelessWidget {
 
 /// Shop card (PRD §9.9).
 class ShopCard extends StatelessWidget {
-  const ShopCard({super.key, required this.shop, required this.onCheckScale});
+  const ShopCard({
+    super.key,
+    required this.shop,
+    required this.onCheckScale,
+    this.onShare,
+    this.onClaim,
+  });
   final ShopOnMap shop;
   final VoidCallback onCheckScale;
+  final VoidCallback? onShare;
+  final VoidCallback? onClaim;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = shop.shop;
+    final verified = isSahiTaulVerified(shop.stats);
     return Padding(
       key: const Key('shop_card'),
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -157,6 +167,39 @@ class ShopCard extends StatelessWidget {
               Flexible(
                 child: Text(s.name, style: theme.textTheme.headlineSmall),
               ),
+              if (verified) ...[
+                const SizedBox(width: 8),
+                Container(
+                  key: const Key('verified_badge'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.deepGreen,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'SahiTaul Verified',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (s.isTest) ...[const SizedBox(width: 8), const TestTag()],
             ],
           ),
@@ -167,6 +210,19 @@ class ShopCard extends StatelessWidget {
                 color: AppColors.inkMuted,
               ),
             ),
+          if (s.isClaimed) ...[
+            const SizedBox(height: 4),
+            Text(
+              s.upiId != null && s.upiId!.isNotEmpty
+                  ? 'Claimed by shop · UPI: ${s.upiId}'
+                  : 'Claimed by shop',
+              key: const Key('shop_claimed_tag'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.deepGreen,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           TrustLabelBadge(label: shop.label, big: true),
           const SizedBox(height: 6),
@@ -189,6 +245,37 @@ class ShopCard extends StatelessWidget {
             icon: Icons.balance_rounded,
             onPressed: onCheckScale,
           ),
+          if (onShare != null || (verified && !s.isClaimed && onClaim != null))
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                children: [
+                  if (onShare != null)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('share_shop_button'),
+                        onPressed: onShare,
+                        icon: const Icon(Icons.share_rounded, size: 18),
+                        label: const Text('Share shop'),
+                      ),
+                    ),
+                  if (onShare != null &&
+                      verified &&
+                      !s.isClaimed &&
+                      onClaim != null)
+                    const SizedBox(width: 8),
+                  if (verified && !s.isClaimed && onClaim != null)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('claim_shop_button'),
+                        onPressed: onClaim,
+                        icon: const Icon(Icons.storefront_rounded, size: 18),
+                        label: const Text('Claim shop'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           const SizedBox(height: 12),
           BiText(
             MapS.notOfficial,

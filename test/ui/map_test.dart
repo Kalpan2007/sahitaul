@@ -33,6 +33,7 @@ class FakeTrustMapRepository implements TrustMapRepository {
   final deleted = <String>[];
   final priceReports = <PriceBoardEntry>[];
   final submittedPrices = <(String, double)>[];
+  final claimedShops = <(String, String?)>[];
   int signIns = 0;
 
   void _net() {
@@ -131,6 +132,35 @@ class FakeTrustMapRepository implements TrustMapRepository {
         latestAt: DateTime.utc(2026, 12, 20),
       );
     }
+  }
+
+  @override
+  Future<ClaimShopResult> claimShop({
+    required String shopId,
+    String? upiId,
+  }) async {
+    _net();
+    claimedShops.add((shopId, upiId));
+    final idx = shops.indexWhere((s) => s.shop.id == shopId);
+    if (idx < 0) {
+      return const ClaimShopResult(claimed: false, reason: 'SHOP_NOT_FOUND');
+    }
+    final old = shops[idx];
+    shops[idx] = ShopOnMap(
+      shop: Shop(
+        id: old.shop.id,
+        name: old.shop.name,
+        area: old.shop.area,
+        lat: old.shop.lat,
+        lng: old.shop.lng,
+        isTest: old.shop.isTest,
+        upiId: upiId,
+        isClaimed: true,
+      ),
+      stats: old.stats,
+      latestCheckAt: old.latestCheckAt,
+    );
+    return const ClaimShopResult(claimed: true);
   }
 }
 
@@ -678,5 +708,52 @@ void main() {
     await tapKey(tester, 'save_bill');
 
     expect(rig.repo.submittedPrices, contains(('Aloo', 45.0)));
+  });
+
+  testWidgets('Verified badge, Claim Shop, and Neighbourhood Summary filter', (
+    tester,
+  ) async {
+    final rig = MapRig(
+      shops: [
+        shopOnMap('p', users: 5, green: 5),
+        shopOnMap('n', dLat: north(30), users: 2, green: 2),
+      ],
+    );
+    await rig.start(tester);
+    await tapKey(tester, 'home_trust_map');
+
+    // Neighbourhood summary shows both shops and total checks.
+    expect(find.byKey(const Key('neighbourhood_summary')), findsOneWidget);
+    expect(
+      find.text('1 of 2 shops passing · 7 customer checks'),
+      findsOneWidget,
+    );
+
+    // Filter to Verified only in List view.
+    await tapKey(tester, 'map_list_toggle');
+    expect(find.byKey(const Key('shop_row_p')), findsOneWidget);
+    expect(find.byKey(const Key('shop_row_n')), findsOneWidget);
+    await tapKey(tester, 'filter_verified');
+    expect(find.byKey(const Key('shop_row_p')), findsOneWidget);
+    expect(find.byKey(const Key('shop_row_n')), findsNothing);
+
+    // Open passing shop -> shows Verified badge + Claim Shop + Share Shop.
+    await tapKey(tester, 'shop_row_p');
+    expect(find.byKey(const Key('verified_badge')), findsOneWidget);
+    expect(find.byKey(const Key('share_shop_button')), findsOneWidget);
+    expect(find.byKey(const Key('claim_shop_button')), findsOneWidget);
+
+    await tapKey(tester, 'claim_shop_button');
+    expect(find.byKey(const Key('claim_shop_dialog')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('claim_upi_field')), 'bad-upi');
+    await tapKey(tester, 'claim_shop_confirm');
+    expect(find.text('Enter a valid UPI ID (e.g. name@bank).'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('claim_upi_field')),
+      'shopp@okaxis',
+    );
+    await tapKey(tester, 'claim_shop_confirm');
+    expect(rig.repo.claimedShops, contains(('p', 'shopp@okaxis')));
   });
 }
