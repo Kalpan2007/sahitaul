@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'data/app_store.dart';
 import 'data/models.dart';
 import 'map/map_sync.dart';
+import 'platform/share_and_pay.dart';
 import 'vision/digit_reader.dart';
 import 'voice/voice_input.dart';
 
@@ -15,6 +16,7 @@ class AppServices {
     this.voice,
     this.digitReaderFactory,
     this.trustMap,
+    this.shareAndPay = const PlatformShareAndPay(),
     DateTime Function()? clock,
   }) : now = clock ?? DateTime.now;
 
@@ -29,6 +31,8 @@ class AppServices {
   /// Null when Supabase is not configured: the map is hidden and the rest
   /// of the app works as before (PRD §9).
   final TrustMapServices? trustMap;
+
+  final ShareAndPay shareAndPay;
 
   final DateTime Function() now;
 }

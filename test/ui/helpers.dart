@@ -5,6 +5,7 @@ import 'package:sahitaul/app_state.dart';
 import 'package:sahitaul/data/app_store.dart';
 import 'package:sahitaul/data/models.dart';
 import 'package:sahitaul/map/map_sync.dart';
+import 'package:sahitaul/platform/share_and_pay.dart';
 import 'package:sahitaul/vision/digit_reader.dart';
 import 'package:sahitaul/voice/voice_input.dart';
 
@@ -16,6 +17,7 @@ Future<MemoryStore> startApp(
   DigitReaderFactory? reader,
   AppLanguage language = AppLanguage.english,
   TrustMapServices? trustMap,
+  ShareAndPay? shareAndPay,
   MemoryStore? store,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
@@ -32,6 +34,7 @@ Future<MemoryStore> startApp(
         voice: voice,
         digitReaderFactory: reader,
         trustMap: trustMap,
+        shareAndPay: shareAndPay ?? const PlatformShareAndPay(),
       ),
     ),
   );

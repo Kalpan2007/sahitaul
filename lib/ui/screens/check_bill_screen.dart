@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../app_state.dart';
 import '../../core/bill.dart';
 import '../../core/rate_parser.dart';
+import '../../core/upi_bill.dart';
 import '../../data/models.dart';
 import '../camera/camera_reading.dart';
 import '../i18n.dart';
@@ -157,6 +158,67 @@ class _CheckBillScreenState extends State<CheckBillScreen> {
     Navigator.of(context).pop();
   }
 
+  Future<void> _payViaUpi(BillResult bill) async {
+    final total = bill.totalRupees!;
+    if (total > maxUpiAmountRupees) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Amount exceeds UPI limit (₹1,00,000).')),
+      );
+      return;
+    }
+    final state = AppScope.read(context);
+    final lastUpi = await state.store.getSetting('last_upi_id');
+    if (!mounted) return;
+
+    final payee = await showDialog<UpiPayee>(
+      context: context,
+      builder: (dialog) =>
+          _UpiDialog(total: total, initialValue: lastUpi ?? ''),
+    );
+    if (payee == null || !mounted) return;
+
+    await state.store.setSetting('last_upi_id', payee.pa);
+    final item = _item.text.trim();
+    final note = item.isEmpty
+        ? 'SahiTaul ${formatKg(bill.weightGrams)}'
+        : '$item ${formatKg(bill.weightGrams)}';
+    final uri = buildUpiPayUri(
+      pa: payee.pa,
+      pn: payee.pn ?? 'Shop',
+      amountRupees: total,
+      tn: note,
+    );
+    if (uri == null) return;
+
+    final launched = await state.services.shareAndPay.launchUpi(uri.toString());
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No UPI app found on this phone.')),
+      );
+    }
+  }
+
+  Future<void> _shareParchi(BillResult bill) async {
+    final state = AppScope.read(context);
+    final parchi = buildDigitalParchi(
+      item: _item.text,
+      weightGrams: bill.weightGrams,
+      ratePerKg: bill.ratePerKg,
+      totalRupees: bill.totalRupees!,
+    );
+    final shared = await state.services.shareAndPay.shareText(
+      parchi,
+      subject: 'SahiTaul Digital Parchi',
+    );
+    if (!shared && mounted) {
+      await Clipboard.setData(ClipboardData(text: parchi));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Parchi copied to clipboard.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -234,6 +296,30 @@ class _CheckBillScreenState extends State<CheckBillScreen> {
             ),
             const SizedBox(height: 20),
             _TotalCard(bill: bill),
+            if (bill != null && bill.isValid) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('pay_upi'),
+                      onPressed: () => _payViaUpi(bill),
+                      icon: const Icon(Icons.currency_rupee_rounded),
+                      label: const Text('Pay via UPI'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: const Key('share_parchi'),
+                      onPressed: () => _shareParchi(bill),
+                      icon: const Icon(Icons.share_rounded),
+                      label: const Text('Share Parchi'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -309,6 +395,82 @@ class _UnitChooser extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _UpiDialog extends StatefulWidget {
+  const _UpiDialog({required this.total, required this.initialValue});
+
+  final double total;
+  final String initialValue;
+
+  @override
+  State<_UpiDialog> createState() => _UpiDialogState();
+}
+
+class _UpiDialogState extends State<_UpiDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const Key('upi_dialog'),
+      title: const Text('Pay via UPI'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Amount: ${formatRupees(widget.total)}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('upi_id_field'),
+            controller: _controller,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: 'Shop UPI ID or QR link',
+              hintText: 'shop@okaxis',
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('upi_launch'),
+          onPressed: () {
+            final parsed = extractUpiPayee(_controller.text);
+            if (parsed == null) {
+              setState(() {
+                _error = 'Enter a valid UPI ID (e.g. name@bank).';
+              });
+              return;
+            }
+            Navigator.of(context).pop(parsed);
+          },
+          child: const Text('Open UPI App'),
+        ),
+      ],
     );
   }
 }
