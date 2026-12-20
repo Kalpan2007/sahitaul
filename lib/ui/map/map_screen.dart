@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app_state.dart';
+import '../../core/price_board.dart';
 import '../../core/trust_map_rules.dart';
 import '../../map/location_source.dart';
 import '../../map/map_models.dart';
@@ -50,8 +51,10 @@ class _MapScreenState extends State<MapScreen> {
   String? _error;
   String? _locationMessage;
   List<ShopOnMap> _shops = const [];
+  List<PriceBoardEntry> _prices = const [];
   GpsFix? _fix;
   bool _showList = false;
+  bool _showBhaav = false;
 
   @override
   void initState() {
@@ -84,6 +87,19 @@ class _MapScreenState extends State<MapScreen> {
         _locationMessage = null;
       } on LocationUnavailable catch (e) {
         _locationMessage = e.message;
+      }
+      final refLat =
+          _fix?.lat ?? (_shops.isNotEmpty ? _shops.first.shop.lat : null);
+      final refLng =
+          _fix?.lng ?? (_shops.isNotEmpty ? _shops.first.shop.lng : null);
+      if (refLat != null && refLng != null) {
+        try {
+          _prices = await sync.repo.loadAreaPrices(lat: refLat, lng: refLng);
+        } on MapOffline {
+          // Non-fatal: map still works.
+        } on MapServerError {
+          // Non-fatal: map still works.
+        }
       }
     }
     if (!mounted) return;
@@ -142,13 +158,28 @@ class _MapScreenState extends State<MapScreen> {
       appBar: AppBar(
         title: BiText(MapS.trustMap),
         actions: [
-          if (!_offline && !_loading)
+          if (!_offline && !_loading) ...[
+            TextButton.icon(
+              key: const Key('map_bhaav_toggle'),
+              onPressed: () => setState(() {
+                _showBhaav = !_showBhaav;
+                if (_showBhaav) _showList = false;
+              }),
+              icon: Icon(
+                _showBhaav ? Icons.map_rounded : Icons.local_offer_rounded,
+              ),
+              label: Text(_showBhaav ? MapS.map.of(context) : 'Bhaav'),
+            ),
             TextButton.icon(
               key: const Key('map_list_toggle'),
-              onPressed: () => setState(() => _showList = !_showList),
+              onPressed: () => setState(() {
+                _showList = !_showList;
+                if (_showList) _showBhaav = false;
+              }),
               icon: Icon(_showList ? Icons.map_rounded : Icons.list_rounded),
               label: Text((_showList ? MapS.map : MapS.list).of(context)),
             ),
+          ],
         ],
       ),
       floatingActionButton: _offline || _loading
@@ -206,7 +237,11 @@ class _MapScreenState extends State<MapScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: NoticeLine(text: _locationMessage!),
           ),
-        Expanded(child: _showList ? _list(context) : _map(context)),
+        Expanded(
+          child: _showBhaav
+              ? _bhaav(context)
+              : (_showList ? _list(context) : _map(context)),
+        ),
       ],
     );
   }
@@ -295,6 +330,189 @@ class _MapScreenState extends State<MapScreen> {
               trailing: dist == null ? null : Text(_formatDistance(dist)),
             ),
           ),
+      ],
+    );
+  }
+
+  Future<void> _addPriceReport() async {
+    final fix = _fix;
+    if (fix == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Location needed to share a local rate.')),
+      );
+      return;
+    }
+    final result = await showDialog<(String, double)>(
+      context: context,
+      builder: (_) => const _AddPriceDialog(),
+    );
+    if (result == null || !mounted) return;
+    final (item, rate) = result;
+    final state = AppScope.read(context);
+    try {
+      await state.mapSync!.repo.submitPriceReport(
+        item: item,
+        ratePerKg: rate,
+        lat: fix.lat,
+        lng: fix.lng,
+        isTest: true,
+      );
+      final updated = await state.mapSync!.repo.loadAreaPrices(
+        lat: fix.lat,
+        lng: fix.lng,
+      );
+      if (!mounted) return;
+      setState(() => _prices = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rate shared to Aaj Ka Bhaav.')),
+      );
+    } on MapOffline {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(MapS.needsInternet.en)));
+    } on MapServerError catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Widget _bhaav(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      key: const Key('bhaav_list'),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      children: [
+        Card(
+          color: AppColors.cream,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Aaj Ka Bhaav', style: theme.textTheme.titleMedium),
+                      Text(
+                        'Community rates within 5 km (last 3 days)',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  key: const Key('add_bhaav_rate'),
+                  onPressed: _addPriceReport,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add rate'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (_prices.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'No local rates shared yet. Save a bill with an item name or tap Add rate.',
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          for (final p in _prices)
+            Card(
+              child: ListTile(
+                key: Key('bhaav_${p.itemKey}'),
+                leading: const Icon(
+                  Icons.local_offer_rounded,
+                  color: AppColors.deepGreen,
+                ),
+                title: Text(p.displayName, style: theme.textTheme.titleMedium),
+                subtitle: Text(
+                  formatPriceRange(p.minRate, p.maxRate, p.medianRate),
+                ),
+                trailing: Text(
+                  '${p.reportCount} ${p.reportCount == 1 ? 'report' : 'reports'}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _AddPriceDialog extends StatefulWidget {
+  const _AddPriceDialog();
+
+  @override
+  State<_AddPriceDialog> createState() => _AddPriceDialogState();
+}
+
+class _AddPriceDialogState extends State<_AddPriceDialog> {
+  final _item = TextEditingController();
+  final _rate = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _item.dispose();
+    _rate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const Key('add_bhaav_dialog'),
+      title: const Text('Share Aaj Ka Bhaav'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('bhaav_item_field'),
+            controller: _item,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Item',
+              hintText: 'Tomato',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('bhaav_rate_field'),
+            controller: _rate,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Rate (₹ per kg)',
+              hintText: '40',
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('bhaav_submit'),
+          onPressed: () {
+            final rate = double.tryParse(_rate.text.trim()) ?? 0;
+            final err = validatePriceReport(_item.text, rate);
+            if (err != null) {
+              setState(() => _error = err);
+              return;
+            }
+            Navigator.of(context).pop((_item.text.trim(), rate));
+          },
+          child: const Text('Share'),
+        ),
       ],
     );
   }

@@ -31,6 +31,8 @@ class FakeTrustMapRepository implements TrustMapRepository {
   List<MyMapCheck> mine;
   final submitted = <MapCheckDraft>[];
   final deleted = <String>[];
+  final priceReports = <PriceBoardEntry>[];
+  final submittedPrices = <(String, double)>[];
   int signIns = 0;
 
   void _net() {
@@ -81,6 +83,54 @@ class FakeTrustMapRepository implements TrustMapRepository {
     _net();
     deleted.add(id);
     mine.removeWhere((c) => c.id == id);
+  }
+
+  @override
+  Future<List<PriceBoardEntry>> loadAreaPrices({
+    required double lat,
+    required double lng,
+  }) async {
+    _net();
+    return List.of(priceReports);
+  }
+
+  @override
+  Future<void> submitPriceReport({
+    required String item,
+    required double ratePerKg,
+    required double lat,
+    required double lng,
+    String? area,
+    bool isTest = false,
+  }) async {
+    _net();
+    submittedPrices.add((item, ratePerKg));
+    final key = item.trim().toLowerCase();
+    final idx = priceReports.indexWhere((e) => e.itemKey == key);
+    if (idx < 0) {
+      priceReports.add(
+        PriceBoardEntry(
+          itemKey: key,
+          displayName: item.trim(),
+          minRate: ratePerKg,
+          maxRate: ratePerKg,
+          medianRate: ratePerKg,
+          reportCount: 1,
+          latestAt: DateTime.utc(2026, 12, 20),
+        ),
+      );
+    } else {
+      final old = priceReports[idx];
+      priceReports[idx] = PriceBoardEntry(
+        itemKey: key,
+        displayName: old.displayName,
+        minRate: ratePerKg < old.minRate ? ratePerKg : old.minRate,
+        maxRate: ratePerKg > old.maxRate ? ratePerKg : old.maxRate,
+        medianRate: (old.medianRate + ratePerKg) / 2,
+        reportCount: old.reportCount + 1,
+        latestAt: DateTime.utc(2026, 12, 20),
+      );
+    }
   }
 }
 
@@ -570,5 +620,63 @@ void main() {
         expect(lower.contains(banned), isFalse, reason: text);
       }
     }
+  });
+
+  testWidgets('Aaj Ka Bhaav: view local rates, validate and add a rate', (
+    tester,
+  ) async {
+    final rig = MapRig(shops: [shopOnMap('p')]);
+    rig.repo.priceReports.add(
+      PriceBoardEntry(
+        itemKey: 'tomato',
+        displayName: 'Tomato',
+        minRate: 35,
+        maxRate: 45,
+        medianRate: 40,
+        reportCount: 4,
+        latestAt: DateTime.utc(2026, 12, 20),
+      ),
+    );
+    await rig.start(tester);
+    await tapKey(tester, 'home_trust_map');
+    await tapKey(tester, 'map_bhaav_toggle');
+
+    expect(find.byKey(const Key('bhaav_list')), findsOneWidget);
+    expect(find.text('Tomato'), findsOneWidget);
+    expect(find.text('₹35–₹45/kg · typical ₹40'), findsOneWidget);
+    expect(find.text('4 reports'), findsOneWidget);
+
+    await tapKey(tester, 'add_bhaav_rate');
+    expect(find.byKey(const Key('add_bhaav_dialog')), findsOneWidget);
+
+    // Invalid rate shows error.
+    await tester.enterText(find.byKey(const Key('bhaav_item_field')), 'Onion');
+    await tester.enterText(find.byKey(const Key('bhaav_rate_field')), '0');
+    await tapKey(tester, 'bhaav_submit');
+    expect(
+      find.text('Rate must be between ₹1 and ₹10,000 per kg.'),
+      findsOneWidget,
+    );
+
+    // Valid rate submits and updates list.
+    await tester.enterText(find.byKey(const Key('bhaav_rate_field')), '30');
+    await tapKey(tester, 'bhaav_submit');
+    expect(rig.repo.submittedPrices, contains(('Onion', 30.0)));
+    expect(find.text('Onion'), findsOneWidget);
+    expect(find.text('₹30/kg'), findsOneWidget);
+  });
+
+  testWidgets('saving a bill with an item shares rate to Aaj Ka Bhaav', (
+    tester,
+  ) async {
+    final rig = MapRig(shops: [shopOnMap('p')]);
+    await rig.start(tester);
+    await tapKey(tester, 'home_check_bill');
+    await enterValue(tester, 'bill_weight', '1000');
+    await enterValue(tester, 'bill_rate', '45');
+    await tester.enterText(find.byKey(const Key('bill_item')), 'Aloo');
+    await tapKey(tester, 'save_bill');
+
+    expect(rig.repo.submittedPrices, contains(('Aloo', 45.0)));
   });
 }

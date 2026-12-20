@@ -274,3 +274,34 @@ String formatMapDate(DateTime t) {
   final ist = t.toUtc().add(const Duration(hours: 5, minutes: 30));
   return '${ist.day} ${months[ist.month - 1]} ${ist.year}';
 }
+
+/// Aggregated community rate for one item from `area_prices` (Aaj Ka Bhaav).
+class PriceBoardEntry {
+  const PriceBoardEntry({
+    required this.itemKey,
+    required this.displayName,
+    required this.minRate,
+    required this.maxRate,
+    required this.medianRate,
+    required this.reportCount,
+    required this.latestAt,
+  });
+
+  final String itemKey;
+  final String displayName;
+  final double minRate;
+  final double maxRate;
+  final double medianRate;
+  final int reportCount;
+  final DateTime latestAt;
+
+  factory PriceBoardEntry.fromJson(Map<String, Object?> j) => PriceBoardEntry(
+    itemKey: j['item_key'] as String,
+    displayName: j['display_name'] as String,
+    minRate: (j['min_rate'] as num).toDouble(),
+    maxRate: (j['max_rate'] as num).toDouble(),
+    medianRate: (j['median_rate'] as num).toDouble(),
+    reportCount: (j['report_count'] as num).toInt(),
+    latestAt: DateTime.parse(j['latest_at'] as String),
+  );
+}

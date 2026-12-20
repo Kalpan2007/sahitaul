@@ -143,4 +143,43 @@ class SupabaseTrustMapRepository implements TrustMapRepository {
   Future<void> deleteMyCheck(String id) => _guard(() async {
     await _client.from('map_checks').delete().eq('id', id);
   });
+
+  @override
+  Future<List<PriceBoardEntry>> loadAreaPrices({
+    required double lat,
+    required double lng,
+  }) => _guard(() async {
+    await ensureSignedIn();
+    final rows = await _client.rpc<List<dynamic>>(
+      'area_prices',
+      params: {'p_lat': lat, 'p_lng': lng},
+    );
+    return [
+      for (final r in rows)
+        PriceBoardEntry.fromJson(Map<String, Object?>.from(r as Map)),
+    ];
+  });
+
+  @override
+  Future<void> submitPriceReport({
+    required String item,
+    required double ratePerKg,
+    required double lat,
+    required double lng,
+    String? area,
+    bool isTest = false,
+  }) => _guard(() async {
+    await ensureSignedIn();
+    await _client.rpc<Map<String, dynamic>>(
+      'submit_price_report',
+      params: {
+        'p_item': item,
+        'p_rate_per_kg': ratePerKg,
+        'p_lat': lat,
+        'p_lng': lng,
+        'p_area': area,
+        'p_is_test': isTest,
+      },
+    );
+  });
 }

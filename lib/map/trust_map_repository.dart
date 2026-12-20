@@ -29,4 +29,20 @@ abstract class TrustMapRepository {
 
   /// Deletes one of the user's own checks.
   Future<void> deleteMyCheck(String id);
+
+  /// Aggregated Aaj Ka Bhaav rates near ([lat], [lng]).
+  Future<List<PriceBoardEntry>> loadAreaPrices({
+    required double lat,
+    required double lng,
+  }) async => const [];
+
+  /// Submits one community rate report for Aaj Ka Bhaav.
+  Future<void> submitPriceReport({
+    required String item,
+    required double ratePerKg,
+    required double lat,
+    required double lng,
+    String? area,
+    bool isTest = false,
+  }) async {}
 }

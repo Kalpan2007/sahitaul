@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../app_state.dart';
 import '../../core/bill.dart';
+import '../../core/price_board.dart';
 import '../../core/rate_parser.dart';
 import '../../core/upi_bill.dart';
 import '../../data/models.dart';
@@ -148,6 +149,12 @@ class _CheckBillScreenState extends State<CheckBillScreen> {
         createdAt: state.services.now(),
       ),
     );
+    if (normalizePriceItem(item) != null &&
+        state.mapSync != null &&
+        state.services.trustMap != null) {
+      // Best-effort community rate share; never blocks offline bill saving.
+      _shareRateInBackground(state, item, bill.ratePerKg);
+    }
     if (!mounted) return;
     HapticFeedback.mediumImpact();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -156,6 +163,24 @@ class _CheckBillScreenState extends State<CheckBillScreen> {
       ),
     );
     Navigator.of(context).pop();
+  }
+
+  Future<void> _shareRateInBackground(
+    AppState state,
+    String item,
+    double ratePerKg,
+  ) async {
+    try {
+      final fix = await state.services.trustMap!.location.current();
+      await state.mapSync!.repo.submitPriceReport(
+        item: item,
+        ratePerKg: ratePerKg,
+        lat: fix.lat,
+        lng: fix.lng,
+      );
+    } catch (_) {
+      // Offline or location unavailable: local bill is already saved.
+    }
   }
 
   Future<void> _payViaUpi(BillResult bill) async {
