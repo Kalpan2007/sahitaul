@@ -1,0 +1,9 @@
+[
+  {"name": "1.1 kg at 40 per kg", "input": {"weightGrams": 1100, "ratePerKg": 40}, "expected": {"totalRupees": 44.00}},
+  {"name": "750 g at 120 per kg", "input": {"weightGrams": 750, "ratePerKg": 120}, "expected": {"totalRupees": 90.00}},
+  {"name": "rounds to paise", "input": {"weightGrams": 1234, "ratePerKg": 37}, "expected": {"totalRupees": 45.66}},
+  {"name": "250 g at 360 per kg", "input": {"weightGrams": 250, "ratePerKg": 360}, "expected": {"totalRupees": 90.00}},
+  {"name": "zero weight", "input": {"weightGrams": 0, "ratePerKg": 40}, "expected": {"error": "WEIGHT_NOT_POSITIVE"}},
+  {"name": "zero rate", "input": {"weightGrams": 1000, "ratePerKg": 0}, "expected": {"error": "RATE_NOT_POSITIVE"}},
+  {"name": "too heavy for counter scale", "input": {"weightGrams": 60000, "ratePerKg": 40}, "expected": {"error": "WEIGHT_OUT_OF_RANGE"}}
+]

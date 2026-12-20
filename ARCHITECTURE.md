@@ -10,9 +10,9 @@ flowchart LR
         KEY[Numeric Keypad]
     end
     subgraph Processing[Background Isolate & Native]
-        CV[opencv_dart Crop + Threshold]
-        ML[flutter_litert 7-Seg Model]
-        VOTE[5-Frame Majority Voter]
+        CV[Frame crop + threshold, pure Dart]
+        ML[Seven-segment decoder + confidence]
+        VOTE[5-of-7 Voter]
         PARSE[Hindi/En Rate Parser]
     end
     subgraph Core[lib/core Pure Dart]
@@ -33,7 +33,7 @@ flowchart LR
 ### 2.1 Vision & 7-Segment Pipeline (`lib/vision/`)
 1. **Capture:** `CameraController` initialized with `ResolutionPreset.medium` (720p is optimal for fast YUV processing) and `ImageFormatGroup.yuv420`.
 2. **Throttling & Orientation:** Use `FrameThrottle` and `rotationForFrame` from `flutter_litert`.
-3. **ROI Cropping & Cleanup (`opencv_dart`):**
+3. **ROI Cropping & Cleanup (pure Dart, `lib/vision/`; see PRD §6.2):**
    - Map the UI guide box coordinates using `CoverFitTransform` to crop only the LED display region.
    - Convert to grayscale -> apply CLAHE / adaptive threshold + morphological dilation to connect broken 7-segment bars -> deskew if needed.
 4. **Inference (`flutter_litert`):**

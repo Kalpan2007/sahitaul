@@ -1,0 +1,234 @@
+[
+  {
+    "name": "correct scale",
+    "input": {
+      "P": 210,
+      "A": 210,
+      "G": 1000,
+      "T": 1210,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "GREEN",
+      "k": 1.0,
+      "b": 0,
+      "estimatedRealWeight": 1000,
+      "overchargeRupees": 0.0,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "shows 10% extra",
+    "input": {
+      "P": 210,
+      "A": 230,
+      "G": 1100,
+      "T": 1330,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "RED",
+      "k": 1.0952,
+      "b": 0,
+      "estimatedRealWeight": 1004.3,
+      "overchargeRupees": 3.83,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "always adds 100 g",
+    "input": {
+      "P": 210,
+      "A": 310,
+      "G": 1100,
+      "T": 1310,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "RED",
+      "k": 1.0,
+      "b": 100,
+      "estimatedRealWeight": 1000,
+      "overchargeRupees": 4.0,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "shows 5% less (customer gains)",
+    "input": {
+      "P": 210,
+      "A": 200,
+      "G": 950,
+      "T": 1150,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "YELLOW",
+      "k": 0.9524,
+      "b": 0,
+      "estimatedRealWeight": null,
+      "overchargeRupees": null,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "rounding only, stays green",
+    "input": {
+      "P": 210,
+      "A": 210,
+      "G": 1000,
+      "T": 1215,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "GREEN",
+      "k": 1.0238,
+      "b": -5,
+      "estimatedRealWeight": 1000,
+      "overchargeRupees": 0.0,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "yellow band, exactly 2 steps off",
+    "input": {
+      "P": 210,
+      "A": 215,
+      "G": 1000,
+      "T": 1220,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "YELLOW",
+      "k": 1.0476,
+      "b": -5,
+      "estimatedRealWeight": null,
+      "overchargeRupees": null,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "red, 3 steps off",
+    "input": {
+      "P": 210,
+      "A": 210,
+      "G": 1000,
+      "T": 1225,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "RED",
+      "k": 1.0714,
+      "b": -15,
+      "estimatedRealWeight": 947.3,
+      "overchargeRupees": 2.11,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "10 g step, 10% extra",
+    "input": {
+      "P": 210,
+      "A": 230,
+      "G": 1100,
+      "T": 1330,
+      "d": 10,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "YELLOW",
+      "k": 1.0952,
+      "b": 0,
+      "estimatedRealWeight": null,
+      "overchargeRupees": null,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "large 20 g step warning",
+    "input": {
+      "P": 210,
+      "A": 220,
+      "G": 1000,
+      "T": 1220,
+      "d": 20,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "status": "GREEN",
+      "k": 1.0476,
+      "b": 0,
+      "estimatedRealWeight": 1000,
+      "overchargeRupees": 0.0,
+      "largeStepWarning": true
+    }
+  },
+  {
+    "name": "no rate given",
+    "input": {
+      "P": 210,
+      "A": 230,
+      "G": 1100,
+      "T": 1330,
+      "d": 5,
+      "ratePerKg": null
+    },
+    "expected": {
+      "status": "RED",
+      "k": 1.0952,
+      "b": 0,
+      "estimatedRealWeight": 1004.3,
+      "overchargeRupees": null,
+      "largeStepWarning": false
+    }
+  },
+  {
+    "name": "T less than G",
+    "input": {
+      "P": 210,
+      "A": 210,
+      "G": 1000,
+      "T": 900,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "error": "READINGS_INCONSISTENT"
+    }
+  },
+  {
+    "name": "phone weight too small",
+    "input": {
+      "P": 50,
+      "A": 50,
+      "G": 1000,
+      "T": 1050,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "error": "PHONE_WEIGHT_OUT_OF_RANGE"
+    }
+  },
+  {
+    "name": "zero reading",
+    "input": {
+      "P": 210,
+      "A": 0,
+      "G": 1000,
+      "T": 1210,
+      "d": 5,
+      "ratePerKg": 40
+    },
+    "expected": {
+      "error": "READING_NOT_POSITIVE"
+    }
+  }
+]

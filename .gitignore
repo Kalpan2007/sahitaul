@@ -43,3 +43,15 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Large binaries kept out of git
+*.keras
+*.mp4
+
+# Local Supabase
+supabase/.branches
+supabase/.temp
+.env
+.env.json
+config/local.json
+config/cloud.json

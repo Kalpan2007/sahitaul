@@ -8,19 +8,19 @@ environment:
   sdk: '>=3.10.0 <4.0.0'
   flutter: '>=3.38.0'
 
+# PRD §3.3: only these packages unless the team agrees to add one.
 dependencies:
   flutter:
     sdk: flutter
   camera: ^0.11.0
-  opencv_dart: ^2.2.2
   flutter_litert: ^4.5.0
   speech_to_text: ^7.0.0
   sqflite: ^2.4.2
   path: ^1.9.1
-  path_provider: ^2.1.4
-  permission_handler: ^11.0.0
-  provider: ^6.1.2
-  cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.18.5
+  flutter_map: ^8.4.0
+  geolocator: ^14.1.2
+  latlong2: ">=0.9.1 <0.11.0"
 
 dev_dependencies:
   flutter_test:
@@ -32,3 +32,32 @@ flutter:
   assets:
     - assets/models/seven_segment.tflite
     - assets/models/labels.txt
+  fonts:
+    - family: Baloo2
+      fonts:
+        - asset: assets/fonts/Baloo2-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Baloo2-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Baloo2-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Baloo2-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Baloo2-ExtraBold.ttf
+          weight: 800
+    - family: Hind
+      fonts:
+        - asset: assets/fonts/Hind-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Hind-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Hind-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Hind-Bold.ttf
+          weight: 700
+    - family: AtkinsonHyperlegible
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegible-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
+          weight: 700

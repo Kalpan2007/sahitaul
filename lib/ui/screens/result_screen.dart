@@ -1,563 +1,296 @@
-// lib/ui/screens/result_screen.dart
-// Result screen showing scale check outcome with explanation
-
 import 'package:flutter/material.dart';
-import '../../data/scale_check_repository.dart';
-import '../../core/scale_math.dart' show ScaleCheckResult, ScaleCheckInput;
-import '../../utils/app_theme.dart';
-import '../../ui/theme/app_colors.dart' show StatusColors;
-import '../../ui/widgets/scale_status_banner.dart' as ui_banner
-    show ScaleStatus, ScaleStatusBanner, mapToUiStatus;
-import 'home_screen.dart';
+import 'package:flutter/services.dart';
 
+import '../../app_state.dart';
+import '../../core/bill.dart';
+import '../../core/scale_check.dart';
+import '../../data/models.dart';
+import '../i18n.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../../map/map_models.dart' show Shop;
+import '../map/add_to_map.dart';
+import '../map/map_widgets.dart' show MapS;
+import 'check_scale_screen.dart';
+
+/// Scale check result (PRD §4.5–4.8, §9): verdict first, then one plain
+/// sentence, then details.
 class ResultScreen extends StatefulWidget {
-  static const routeName = '/result';
+  const ResultScreen({super.key, required this.verdict, this.mapShop});
+  final FinalVerdict verdict;
 
-  final ScaleCheckResult result;
-  final ScaleCheckInput input;
-  final bool confirmedTwice;
-
-  const ResultScreen({
-    super.key,
-    required this.result,
-    required this.input,
-    this.confirmedTwice = false,
-  });
+  /// The shop picked on the Trust Map, if the check started there.
+  final Shop? mapShop;
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
 }
 
 class _ResultScreenState extends State<ResultScreen> {
-  final ScaleCheckRepository _repository = ScaleCheckRepository();
-  bool _isSaving = false;
-  late ui_banner.ScaleStatus _uiStatus;
+  bool _saved = false;
+  bool _saving = false;
+  bool _mapBusy = false;
+  AddToMapOutcome? _map;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      switch (widget.verdict.status) {
+        case ScaleStatus.green:
+          HapticFeedback.lightImpact();
+        case ScaleStatus.yellow:
+          HapticFeedback.mediumImpact();
+        case ScaleStatus.red:
+          HapticFeedback.heavyImpact();
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final state = AppScope.read(context);
+    await state.addScaleCheck(
+      ScaleCheckRecord.fromVerdict(widget.verdict, state.services.now()),
+    );
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _saved = true;
+    });
+  }
+
+  Future<void> _addToMap() async {
+    setState(() => _mapBusy = true);
+    final r = await addCheckToMap(
+      context,
+      widget.verdict,
+      shop: widget.mapShop,
+    );
+    if (!mounted) return;
+    setState(() {
+      _mapBusy = false;
+      if (r != null) _map = r;
+    });
+  }
+
+  void _testAgain() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => CheckScaleScreen(
+          stepGrams: widget.verdict.shown.input.step,
+          mapShop: widget.mapShop,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final uiStatus = ui_banner.mapToUiStatus(widget.result.status);
-    final statusColor = StatusColors.getStatusColor(uiStatus);
+    final theme = Theme.of(context);
+    final v = widget.verdict;
+    final r = v.shown;
+    final lines = ScaleCheckText.explain(r);
 
-    _uiStatus = uiStatus;
+    final String sentence;
+    if (v.confirmation == Confirmation.disagreed) {
+      sentence = ScaleCheckText.disagreed;
+    } else if (lines.isNotEmpty) {
+      sentence = lines.first;
+    } else {
+      sentence = '';
+    }
+    final moreLines = v.confirmation == Confirmation.disagreed
+        ? lines
+        : lines.skip(1).toList();
+
+    final String? tag = switch (v.confirmation) {
+      Confirmation.notConfirmed => ScaleCheckText.notConfirmed,
+      Confirmation.confirmed => 'Same result in 2 tests',
+      _ => null,
+    };
+
+    final showNumbers = v.status != ScaleStatus.yellow;
+    final over = showNumbers ? r.overchargeRupees : null;
+    final weight = showNumbers ? r.estimatedRealWeight : null;
 
     return Scaffold(
-      backgroundColor: AppTheme.surfaceGrey,
       appBar: AppBar(
-        title: Text(
-          'Scale Check Result',
-          style: AppTheme.titleLarge.copyWith(color: Colors.white),
-        ),
-        backgroundColor: statusColor,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        title: BiText(S.checkScale),
         automaticallyImplyLeading: false,
+        actions: [
+          IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded, size: 28),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Status Banner
-              ui_banner.ScaleStatusBanner(
-                status: _uiStatus,
-                confirmedTwice: widget.confirmedTwice,
-                showIcon: true,
-                compact: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
+            VerdictBanner(status: v.status, sentence: sentence, tag: tag),
+            for (final line in moreLines) ...[
+              const SizedBox(height: 10),
+              Text(line, style: theme.textTheme.titleMedium),
+            ],
+            if (v.status == ScaleStatus.yellow) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Ask the shop to weigh again, or test once more.',
+                style: theme.textTheme.bodyLarge,
               ),
-
+            ],
+            if (over != null && over > 0) ...[
               const SizedBox(height: 16),
-
-              // Main Result Card
-              _buildResultCard(statusColor),
-
+              _MoneyCard(rupees: over, weight: weight),
+            ],
+            if (r.largeStepWarning) ...[
               const SizedBox(height: 16),
-
-              // Breakdown Card
-              _buildBreakdownCard(),
-
+              const NoticeLine(text: ScaleCheckText.largeStep),
+            ],
+            if (AppScope.of(context).mapSync != null) ...[
               const SizedBox(height: 16),
-
-              // Explanation Card
-              _buildExplanationCard(),
-
-              // Overcharge Card (if applicable)
-              if (widget.result.overcharge > 0) ...[
-                const SizedBox(height: 16),
-                _buildOverchargeCard(),
+              if (_map?.done != true)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('add_to_map'),
+                    onPressed: _mapBusy ? null : _addToMap,
+                    icon: const Icon(Icons.add_location_alt_rounded),
+                    label: Text(
+                      widget.mapShop == null
+                          ? MapS.addToMap.of(context)
+                          : '${MapS.addToMap.of(context)}: ${widget.mapShop!.name}',
+                    ),
+                  ),
+                ),
+              if (_map != null) ...[
+                const SizedBox(height: 8),
+                NoticeLine(
+                  key: const Key('map_message'),
+                  text: _map!.message,
+                  color: _map!.ok
+                      ? AppColors.verdictGreen
+                      : AppColors.verdictYellow,
+                ),
               ],
-
-              const SizedBox(height: 20),
-
-              // Save Button
-              _buildSaveButton(),
-
-              const SizedBox(height: 12),
-
-              // Done Button
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: OutlinedButton(
-                  onPressed: () {
-                    Navigator.popUntil(
-                      context,
-                      (route) => route.settings.name == HomeScreen.routeName,
-                    );
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.primaryGreen,
-                    side: BorderSide(color: AppTheme.primaryGreen, width: 1.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(
-                    'Done',
-                    style: AppTheme.titleMedium.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
             ],
-          ),
+            const SizedBox(height: 20),
+            BiText(S.details, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            _Details(result: r, showNumbers: showNumbers),
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _buildResultCard(Color statusColor) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: statusColor.withValues(alpha: 0.35),
-          width: 1.5,
-        ),
-      ),
-      child: Column(
-        children: [
-          Text(
-            'Scale Factor (k)',
-            style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              widget.result.k.toStringAsFixed(4),
-              style: AppTheme.monospaceLarge.copyWith(
-                color: statusColor,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            height: 6,
+      bottomNavigationBar: BottomAction(
+        above: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: SizedBox(
             width: double.infinity,
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceGrey,
-              borderRadius: BorderRadius.circular(3),
-            ),
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: _getKPosition(widget.result.k),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
+            child: OutlinedButton.icon(
+              key: const Key('test_again'),
+              onPressed: _testAgain,
+              icon: const Icon(Icons.replay_rounded),
+              label: Text(S.testAgain.of(context)),
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(child: _buildKLabel('0.95', AppTheme.dangerRed)),
-              Flexible(child: _buildKLabel('1.00', AppTheme.primaryGreen)),
-              Flexible(child: _buildKLabel('1.05', AppTheme.dangerRed)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _uiStatus == ui_banner.ScaleStatus.ok
-                ? 'Scale looks accurate'
-                : _uiStatus == ui_banner.ScaleStatus.checkAgain
-                    ? 'Slightly off — check again recommended'
-                    : 'Scale looks wrong — significant deviation',
-            style: AppTheme.bodyMedium.copyWith(
-              color: statusColor,
-              fontWeight: FontWeight.w600,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  double _getKPosition(double k) {
-    return ((k - 0.95) / 0.10).clamp(0.0, 1.0);
-  }
-
-  Widget _buildKLabel(String label, Color color) {
-    return Text(
-      label,
-      style: AppTheme.labelSmall.copyWith(
-        color: color,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  Widget _buildBreakdownCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Breakdown', style: AppTheme.titleMedium),
-          const SizedBox(height: 14),
-          _buildBreakdownRow(
-            'Phone Weight (P)',
-            '${widget.input.P.toStringAsFixed(1)} g',
-          ),
-          _buildBreakdownRow('Scale Step (d)', '${widget.input.d.toInt()} g'),
-          _buildBreakdownRow(
-            'Reading A (Phone)',
-            '${widget.input.A.toStringAsFixed(1)} g',
-          ),
-          _buildBreakdownRow(
-            'Reading G (Goods)',
-            '${widget.input.G.toStringAsFixed(1)} g',
-          ),
-          _buildBreakdownRow(
-            'Reading T (Both)',
-            '${widget.input.T.toStringAsFixed(1)} g',
-          ),
-          const Divider(height: 20),
-          _buildBreakdownRow(
-            'Offset (b)',
-            '${widget.result.b.toStringAsFixed(1)} g',
-            isHighlight: true,
-          ),
-          _buildBreakdownRow(
-            'Factor (k)',
-            widget.result.k.toStringAsFixed(4),
-            isHighlight: true,
-          ),
-          if (widget.input.ratePerKg > 0) ...[
-            const Divider(height: 20),
-            _buildBreakdownRow(
-              'Goods Weight (W)',
-              '${widget.result.W.toStringAsFixed(1)} g',
-              isHighlight: true,
-            ),
-            _buildBreakdownRow(
-              'Rate',
-              '₹${widget.input.ratePerKg.toStringAsFixed(0)}/kg',
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBreakdownRow(
-    String label,
-    String value, {
-    bool isHighlight = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Expanded(
-            flex: 3,
-            child: Text(
-              label,
-              style: AppTheme.bodyMedium.copyWith(
-                color: AppTheme.textSecondary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: (isHighlight
-                      ? AppTheme.monospaceSmall
-                      : AppTheme.bodyMedium)
-                  .copyWith(
-                fontWeight: isHighlight ? FontWeight.w700 : FontWeight.w500,
-                color:
-                    isHighlight ? AppTheme.textPrimary : AppTheme.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExplanationCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.info_outline_rounded,
-                color: AppTheme.primaryGreen,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('Explanation', style: AppTheme.titleMedium),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            widget.result.explanation,
-            style: AppTheme.bodyMedium.copyWith(height: 1.5),
-          ),
-          if (widget.result.requiresConfirmation) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.warningAmber.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppTheme.warningAmber.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: AppTheme.warningAmber,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'This result requires confirmation. Please repeat the 3-step check to verify.',
-                      style: AppTheme.bodyMedium.copyWith(
-                        color: AppTheme.warningAmberDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (widget.confirmedTwice) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.dangerRed.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppTheme.dangerRed.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.verified_rounded,
-                    color: AppTheme.dangerRed,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Confirmed by repeat test. Scale looks wrong across both checks.',
-                      style: AppTheme.bodyMedium.copyWith(
-                        color: AppTheme.dangerRed,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOverchargeCard() {
-    final overcharge = widget.result.overcharge;
-    final goodsKg = widget.result.W / 1000;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppTheme.dangerRed.withValues(alpha: 0.35),
-          width: 1.5,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.currency_rupee_rounded,
-                color: AppTheme.dangerRed,
-                size: 22,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Estimated Overcharge',
-                  style: AppTheme.titleMedium.copyWith(
-                    color: AppTheme.dangerRed,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              '₹${overcharge.toStringAsFixed(2)}',
-              style: AppTheme.monospaceLarge.copyWith(
-                color: AppTheme.dangerRed,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Based on ${goodsKg.toStringAsFixed(3)} kg @ ₹${widget.input.ratePerKg.toStringAsFixed(0)}/kg',
-            style: AppTheme.bodyMedium.copyWith(color: AppTheme.textSecondary),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceGrey,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              'This is the estimated extra amount you may have paid due to scale inaccuracy. '
-              'Actual overcharge depends on the true weight of goods.',
-              style: AppTheme.bodySmall.copyWith(color: AppTheme.textSecondary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSaveButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton.icon(
-        onPressed: _isSaving ? null : _saveResult,
-        icon: _isSaving
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
+        child: _saved
+            ? MainButton(
+                key: const Key('result_done'),
+                label: S.done,
+                icon: Icons.check_rounded,
+                onPressed: () => Navigator.of(context).pop(),
               )
-            : const Icon(Icons.save_rounded, size: 22),
-        label: Text(
-          _isSaving ? 'Saving...' : 'Save to History',
-          style: AppTheme.titleMedium.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppTheme.primaryGreen,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
+            : MainButton(
+                key: const Key('result_save'),
+                label: S.save,
+                icon: Icons.save_alt_rounded,
+                onPressed: _saving ? null : _save,
+              ),
       ),
     );
   }
+}
 
-  Future<void> _saveResult() async {
-    setState(() => _isSaving = true);
+class _MoneyCard extends StatelessWidget {
+  const _MoneyCard({required this.rupees, this.weight});
+  final double rupees;
+  final double? weight;
 
-    try {
-      await _repository.insertCheck(
-        ScaleCheck(
-          phoneWeight: widget.input.P,
-          stepSize: widget.input.d,
-          readingA: widget.input.A,
-          readingG: widget.input.G,
-          readingT: widget.input.T,
-          ratePerKg: widget.input.ratePerKg,
-          factorK: widget.result.k,
-          offsetB: widget.result.b,
-          goodsWeight: widget.result.W,
-          estimatedOvercharge: widget.result.overcharge,
-          status: widget.result.status.name,
-          confirmedTwice: widget.confirmedTwice,
-          createdAt: DateTime.now(),
-        ),
-      );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Scale check saved to history'),
-            backgroundColor: AppTheme.primaryGreen,
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('You may be charged extra', style: theme.textTheme.titleMedium),
+          Text(
+            formatRupees(rupees),
+            key: const Key('overcharge'),
+            style: bigNumberStyle.copyWith(color: AppColors.verdictRed),
           ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save: $e'),
-            backgroundColor: AppTheme.dangerRed,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
+          if (weight != null)
+            Text(
+              'The goods weigh about ${formatGrams(weight!)}.',
+              style: theme.textTheme.bodyLarge,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Details extends StatelessWidget {
+  const _Details({required this.result, required this.showNumbers});
+  final ScaleCheckResult result;
+  final bool showNumbers;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = result;
+    final i = r.input;
+    final pct = r.percentOff!;
+    final rows = <(String, String)>[
+      ('Your phone (P)', formatGrams(i.phoneWeight)),
+      ('Phone alone (A)', formatGrams(i.readingA)),
+      ('Goods alone (G)', formatGrams(i.readingG)),
+      ('Both together (T)', formatGrams(i.readingT)),
+      ('Scale step', '${i.step.toStringAsFixed(0)} g'),
+      ('Scale adds (k)', '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%'),
+      ('Fixed error (b)', '${r.b! >= 0 ? '+' : ''}${formatGrams(r.b!)}'),
+      if (showNumbers && r.estimatedRealWeight != null)
+        ('Goods weigh', 'about ${formatGrams(r.estimatedRealWeight!)}'),
+      if (showNumbers && r.overchargeRupees != null)
+        ('Extra charged', formatRupees(r.overchargeRupees!)),
+    ];
+    final theme = Theme.of(context);
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        children: [
+          for (final (label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                  ),
+                  Text(value, style: theme.textTheme.titleMedium),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

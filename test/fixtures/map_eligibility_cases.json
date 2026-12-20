@@ -1,0 +1,105 @@
+[
+  {
+    "name": "at the shop",
+    "input": {
+      "userLat": 21.238,
+      "userLng": 72.889,
+      "accuracyM": 10,
+      "shopLat": 21.238,
+      "shopLng": 72.889,
+      "countedToday": false,
+      "submittedToday": 0
+    },
+    "expected": {
+      "eligible": true,
+      "counted": true,
+      "reason": null,
+      "distanceM": 0.0
+    }
+  },
+  {
+    "name": "about 56 m away",
+    "input": {
+      "userLat": 21.2385,
+      "userLng": 72.889,
+      "accuracyM": 15,
+      "shopLat": 21.238,
+      "shopLng": 72.889,
+      "countedToday": false,
+      "submittedToday": 0
+    },
+    "expected": {
+      "eligible": true,
+      "counted": true,
+      "reason": null,
+      "distanceM": 55.6
+    }
+  },
+  {
+    "name": "about 111 m away",
+    "input": {
+      "userLat": 21.239,
+      "userLng": 72.889,
+      "accuracyM": 10,
+      "shopLat": 21.238,
+      "shopLng": 72.889,
+      "countedToday": false,
+      "submittedToday": 0
+    },
+    "expected": {
+      "eligible": false,
+      "reason": "TOO_FAR_FROM_SHOP",
+      "distanceM": 111.2
+    }
+  },
+  {
+    "name": "GPS accuracy 80 m",
+    "input": {
+      "userLat": 21.238,
+      "userLng": 72.889,
+      "accuracyM": 80,
+      "shopLat": 21.238,
+      "shopLng": 72.889,
+      "countedToday": false,
+      "submittedToday": 0
+    },
+    "expected": {
+      "eligible": false,
+      "reason": "GPS_NOT_ACCURATE"
+    }
+  },
+  {
+    "name": "already counted today",
+    "input": {
+      "userLat": 21.238,
+      "userLng": 72.889,
+      "accuracyM": 10,
+      "shopLat": 21.238,
+      "shopLng": 72.889,
+      "countedToday": true,
+      "submittedToday": 3
+    },
+    "expected": {
+      "eligible": true,
+      "counted": false,
+      "reason": "ALREADY_COUNTED_TODAY",
+      "distanceM": 0.0
+    }
+  },
+  {
+    "name": "20 submissions today",
+    "input": {
+      "userLat": 21.238,
+      "userLng": 72.889,
+      "accuracyM": 10,
+      "shopLat": 21.238,
+      "shopLng": 72.889,
+      "countedToday": false,
+      "submittedToday": 20
+    },
+    "expected": {
+      "eligible": false,
+      "reason": "DAILY_LIMIT"
+    }
+  }
+]
