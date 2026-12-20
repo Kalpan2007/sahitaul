@@ -130,8 +130,8 @@ as $$
   order by count(*) desc, max(r.reported_at) desc;
 $$;
 
-revoke all on function public.submit_price_report(text, double precision, double precision, double precision, text, boolean) from public;
+revoke all on function public.submit_price_report(text, double precision, double precision, double precision, text, boolean) from public, anon;
 grant execute on function public.submit_price_report(text, double precision, double precision, double precision, text, boolean) to authenticated;
 
-revoke all on function public.area_prices(double precision, double precision, double precision, int) from public;
+revoke all on function public.area_prices(double precision, double precision, double precision, int) from public, anon;
 grant execute on function public.area_prices(double precision, double precision, double precision, int) to authenticated;

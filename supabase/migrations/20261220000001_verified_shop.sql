@@ -73,5 +73,5 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_shop(uuid, text) from public;
+revoke all on function public.claim_shop(uuid, text) from public, anon;
 grant execute on function public.claim_shop(uuid, text) to authenticated;
