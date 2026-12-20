@@ -58,7 +58,12 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
   CameraController? _camera;
   final _throttle = FrameThrottle();
   final _clock = Stopwatch();
-  final _session = ReadingSession();
+  final _session = ReadingSession(
+    window: 8,
+    needed: 4,
+    stableWithin: const Duration(seconds: 5),
+    noDigitsWithin: const Duration(seconds: 12),
+  );
   Timer? _ticker;
   Duration _lastFrameAt = -_minFrameGap;
   Size _previewArea = Size.zero;
@@ -169,6 +174,8 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
     if (_previewArea.isEmpty) return;
     final rotation = cam.description.sensorOrientation;
     final plane = image.planes.first;
+    final uPlane = image.planes.length > 1 ? image.planes[1] : null;
+    final vPlane = image.planes.length > 2 ? image.planes[2] : null;
     final upright = uprightSize(image.width, image.height, rotation);
     final box = screenBoxToImage(
       screen: Size2(_previewArea.width, _previewArea.height),
@@ -185,6 +192,10 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
           width: image.width,
           height: image.height,
           rowStride: plane.bytesPerRow,
+          uBytes: uPlane?.bytes,
+          vBytes: vPlane?.bytes,
+          uvRowStride: uPlane?.bytesPerRow ?? 0,
+          uvPixelStride: uPlane?.bytesPerPixel ?? 1,
         ),
         rotation: rotation,
         box: box,
@@ -192,9 +203,16 @@ class _CameraReadingScreenState extends State<CameraReadingScreen>
       );
       if (_closed) return;
       _frames++;
-      final changed = _session.add(result.reading, _clock.elapsed);
+      final r = result.reading;
+      debugPrint(
+        '[SAHITAUL_CAM] f=$_frames text=${r.text} grams=${r.grams} '
+        'conf=${r.minConfidence.toStringAsFixed(2)} boxes=${r.digitBoxes.length} '
+        'ms=${r.elapsed.inMilliseconds} note=${r.note} phase=${_session.phase.name}',
+      );
+      final changed = _session.add(r, _clock.elapsed);
       if (kDebugMode) _showDebug(result);
       if (changed) {
+        debugPrint('[SAHITAUL_CAM] phase -> ${_session.phase.name} stable=${_session.stableGrams}');
         _onPhaseChanged();
       } else if (mounted) {
         setState(() {});

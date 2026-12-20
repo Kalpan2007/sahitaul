@@ -1,17 +1,21 @@
 // Runs the display reader in one long-lived background isolate, so camera
 // frames never block the UI thread (CLAUDE.md rule 4).
 //
-// One ReceivePort stays open for the life of the reader and every reply
-// carries the id of its request. (The old code used ReceivePort.first,
-// which closes after one message, and never sent a reply port, so the
-// first frame hung forever: AUDIT scanner cause A.)
+// Combines deterministic 7-segment geometry with the quantized TFLite CNN
+// (assets/models/seven_segment.tflite) via flutter_litert inside the worker.
 
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_litert/flutter_litert.dart';
 
 import 'digit_reader.dart';
 import 'frame_crop.dart';
 import 'reader/display_reader.dart';
+
+const _mlLabels = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.'];
 
 class FrameResult {
   const FrameResult(this.reading, this.crop);
@@ -32,6 +36,16 @@ class IsolateDigitReader implements DigitReader {
   @override
   Future<void> load() async {
     if (_send != null) return;
+
+    Uint8List? modelBytes;
+    try {
+      final data = await rootBundle.load('assets/models/seven_segment.tflite');
+      modelBytes = data.buffer.asUint8List();
+    } catch (_) {
+      // Pure unit tests without Flutter asset bundle fall back to bar reader.
+      modelBytes = null;
+    }
+
     final receive = ReceivePort();
     _receive = receive;
     final ready = Completer<SendPort>();
@@ -46,7 +60,7 @@ class IsolateDigitReader implements DigitReader {
     try {
       _isolate = await Isolate.spawn(
         _worker,
-        receive.sendPort,
+        [receive.sendPort, modelBytes],
         debugName: 'digit-reader',
         errorsAreFatal: false,
       );
@@ -77,20 +91,25 @@ class IsolateDigitReader implements DigitReader {
   }
 
   /// Crops the guide box out of a camera frame and reads it, all in the
-  /// background isolate. The frame bytes are copied once, so the
-  /// camera can reuse its buffer.
+  /// background isolate. Copies Y (and optional U/V) bytes once.
   Future<FrameResult> readFrame(
     YPlane plane, {
     required int rotation,
     required NormRect box,
     bool withCrop = false,
   }) async {
+    final uBytes = plane.uBytes;
+    final vBytes = plane.vBytes;
     final reply = await _ask(
       _FrameRequest(
         TransferableTypedData.fromList([plane.bytes]),
+        uBytes == null ? null : TransferableTypedData.fromList([uBytes]),
+        vBytes == null ? null : TransferableTypedData.fromList([vBytes]),
         plane.width,
         plane.height,
         plane.rowStride,
+        plane.uvRowStride,
+        plane.uvPixelStride,
         rotation,
         box,
         withCrop,
@@ -123,15 +142,21 @@ class _GrayRequest {
 class _FrameRequest {
   const _FrameRequest(
     this.bytes,
+    this.uBytes,
+    this.vBytes,
     this.width,
     this.height,
     this.rowStride,
+    this.uvRowStride,
+    this.uvPixelStride,
     this.rotation,
     this.box,
     this.withCrop,
   );
   final TransferableTypedData bytes;
-  final int width, height, rowStride, rotation;
+  final TransferableTypedData? uBytes;
+  final TransferableTypedData? vBytes;
+  final int width, height, rowStride, uvRowStride, uvPixelStride, rotation;
   final NormRect box;
   final bool withCrop;
 }
@@ -141,7 +166,48 @@ class _Failure {
   final String message;
 }
 
-void _worker(SendPort toMain) {
+void _worker(List<Object?> init) {
+  final toMain = init[0] as SendPort;
+  final modelBytes = init[1] as Uint8List?;
+
+  CompiledModel? model;
+  if (modelBytes != null) {
+    try {
+      model = CompiledModel.fromBuffer(modelBytes);
+      // ignore: avoid_print
+      print('[SAHITAUL_ML] TFLite model loaded (${modelBytes.length} bytes)');
+    } catch (e) {
+      // ignore: avoid_print
+      print('[SAHITAUL_ML] TFLite load failed: $e');
+      model = null;
+    }
+  }
+
+  DigitClassifier? mlClassifier;
+  if (model != null) {
+    final loadedModel = model;
+    mlClassifier = (Float32List patch64x64) {
+      try {
+        final outputs = loadedModel.run([patch64x64]);
+        if (outputs.isEmpty) return null;
+        final probs = outputs[0];
+        var bestIdx = 0;
+        var bestProb = -1.0;
+        for (var i = 0; i < probs.length && i < _mlLabels.length; i++) {
+          final p = (probs[i] as num).toDouble();
+          if (p > bestProb) {
+            bestProb = p;
+            bestIdx = i;
+          }
+        }
+        if (bestProb <= 0) return null;
+        return (char: _mlLabels[bestIdx], confidence: bestProb);
+      } catch (_) {
+        return null;
+      }
+    };
+  }
+
   final inbox = ReceivePort();
   toMain.send(inbox.sendPort);
   inbox.listen((msg) {
@@ -151,16 +217,23 @@ void _worker(SendPort toMain) {
     Object reply;
     try {
       if (req is _GrayRequest) {
-        reply = FrameResult(readDisplay(req.image), null);
+        reply = FrameResult(readDisplay(req.image, mlClassifier: mlClassifier), null);
       } else if (req is _FrameRequest) {
         final plane = YPlane(
           bytes: req.bytes.materialize().asUint8List(),
           width: req.width,
           height: req.height,
           rowStride: req.rowStride,
+          uBytes: req.uBytes?.materialize().asUint8List(),
+          vBytes: req.vBytes?.materialize().asUint8List(),
+          uvRowStride: req.uvRowStride,
+          uvPixelStride: req.uvPixelStride,
         );
         final crop = cropUpright(plane, rotation: req.rotation, box: req.box);
-        reply = FrameResult(readDisplay(crop), req.withCrop ? crop : null);
+        reply = FrameResult(
+          readDisplay(crop, mlClassifier: mlClassifier),
+          req.withCrop ? crop : null,
+        );
       } else {
         reply = const _Failure('unknown request');
       }

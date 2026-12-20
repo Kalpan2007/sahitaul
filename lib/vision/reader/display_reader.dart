@@ -24,7 +24,12 @@ import 'gray_ops.dart';
 import 'seven_segment.dart';
 
 /// Digits whose score is below this are "unsure" (PRD §6.2.5).
-const minDigitConfidence = 0.8;
+const minDigitConfidence = 0.68;
+
+/// Optional ML classifier for a centered 64x64 grayscale/binary digit patch.
+typedef DigitClassifier = ({String char, double confidence})? Function(
+  Float32List patch64x64,
+);
 
 /// kg displays show 3 decimals (PRD §6.2.4). The display's format gives
 /// its unit: 3 decimals is kg, no decimal point is grams.
@@ -37,17 +42,21 @@ const _shears = [0.0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3];
 /// Tilts smaller than this are read as they are.
 const _minTiltDegrees = 3;
 
-FrameReading readDisplay(GrayImage crop) {
+FrameReading readDisplay(GrayImage crop, {DigitClassifier? mlClassifier}) {
   final watch = Stopwatch()..start();
   final small = shrinkToHeight(crop, _workHeight);
   final tilt = estimateTilt(small);
   final level = tilt.abs() < _minTiltDegrees
       ? small
       : rotate(small, tilt.toDouble());
-  return _readLevel(level, watch);
+  return _readLevel(level, watch, mlClassifier: mlClassifier);
 }
 
-FrameReading _readLevel(GrayImage small, Stopwatch watch) {
+FrameReading _readLevel(
+  GrayImage small,
+  Stopwatch watch, {
+  DigitClassifier? mlClassifier,
+}) {
   final (img, spread) = stretchContrast(small);
   if (spread < 24) {
     return FrameReading.unreadable(
@@ -79,7 +88,7 @@ FrameReading _readLevel(GrayImage small, Stopwatch watch) {
     final shown = bin.copy();
     final c = _readBinary(bin);
     if (c == null) continue;
-    if (framePixelsInside > img.width * img.height * 0.003) {
+    if (framePixelsInside > img.width * img.height * 0.025) {
       c.problem ??= 'digits touch the display frame';
     }
     if (best == null || c.betterThan(best)) {
@@ -94,6 +103,9 @@ FrameReading _readLevel(GrayImage small, Stopwatch watch) {
       processed: bestBinary?.toGray(),
       elapsed: watch.elapsed,
     );
+  }
+  if (mlClassifier != null && best.shearedImg != null) {
+    _refineWithMl(best, mlClassifier);
   }
   final processed = bestBinary!.toGray();
   final boxes = best.boxes;
@@ -120,7 +132,8 @@ FrameReading _readLevel(GrayImage small, Stopwatch watch) {
       problem = 'too many digits';
     } else if (text.contains('.')) {
       final dot = text.indexOf('.');
-      if (text.length - dot - 1 != kgDecimals) {
+      final decimals = text.length - dot - 1;
+      if (decimals != kgDecimals && decimals != 2) {
         problem = 'unknown format: a kg display shows $kgDecimals decimals';
       } else {
         final kg = double.tryParse(text);
@@ -160,6 +173,8 @@ class _Candidate {
     this.boxes, {
     this.problem,
     this.inkWidth = 0,
+    this.shearedImg,
+    this.digitRects = const [],
   });
 
   /// Total width of the digits' ink. The right slant makes it smallest.
@@ -170,6 +185,8 @@ class _Candidate {
   /// Index of the digit the decimal point follows, or null.
   final int? pointAfter;
   final List<(int, int, int, int)> boxes;
+  final BinaryImage? shearedImg;
+  final List<(double, double, double, double)> digitRects;
   String? problem;
 
   double get minConfidence =>
@@ -195,6 +212,10 @@ class _Candidate {
     final allKnown = digits.every((d) => d.char != null);
     final oAllKnown = o.digits.every((d) => d.char != null);
     if (allKnown != oAllKnown) return allKnown;
+    // A 2+ digit reading is far less likely to be a single-bar bezel artifact.
+    final multi = digits.length >= 2;
+    final oMulti = o.digits.length >= 2;
+    if (multi != oMulti) return multi;
     if ((minConfidence - o.minConfidence).abs() > 1e-9) {
       return minConfidence > o.minConfidence;
     }
@@ -273,17 +294,17 @@ List<(double, double)> _takePoints(BinaryImage b, int top, int bottom) {
   final bandH = bottom - top + 1;
   final points = <(double, double)>[];
   for (final blob in findBlobs(b)) {
-    if (blob.minY < top || blob.maxY > bottom + 2) continue;
+    if (blob.minY < top || blob.maxY > bottom + 3) continue;
     final bw = blob.width;
     final bh = blob.height;
-    if (bw < math.max(2, bandH * 0.05) || bh < math.max(2, bandH * 0.05)) {
+    if (bw < 2 || bh < 2) {
       continue;
     }
     if (bw > bandH * 0.3 || bh > bandH * 0.3) continue;
     final aspect = bw / bh;
-    if (aspect < 0.5 || aspect > 2.0) continue;
-    if (blob.area < bw * bh * 0.5) continue;
-    if (blob.maxY < bottom - bandH * 0.2) continue;
+    if (aspect < 0.45 || aspect > 2.2) continue;
+    if (blob.area < bw * bh * 0.45) continue;
+    if (blob.maxY < bottom - bandH * 0.28) continue;
     points.add((blob.centreX, blob.centreY));
     erase(b, blob);
   }
@@ -362,7 +383,7 @@ _Candidate? _readSheared(
     }
   }
 
-  // Column runs, merging small gaps between the segments of one digit.
+  // Column runs, merging small gaps between segments of one digit.
   final mergeGap = math.max(1, (h * 0.06).round());
   final runs = <_Run>[];
   var x = 0;
@@ -390,7 +411,32 @@ _Candidate? _readSheared(
   }
 
   final tallMin = h * 0.6;
-  var digitRuns = runs.where((r) => r.extent >= tallMin).toList();
+  // If a tall narrow bar (e.g. right leg of '4') sits immediately right of a
+  // half-height run (left leg + middle bar of '4'), merge only if the combined
+  // width stays within a single digit's width (never merge wide glare blobs).
+  final mergedRuns = <_Run>[];
+  for (var i = 0; i < runs.length; i++) {
+    final cur = runs[i];
+    if (i + 1 < runs.length) {
+      final nxt = runs[i + 1];
+      final gap = nxt.left - cur.right;
+      if (cur.extent >= h * 0.35 &&
+          cur.extent < tallMin &&
+          nxt.extent >= tallMin &&
+          nxt.width < h * 0.28 &&
+          gap <= math.max(2, (h * 0.10).round()) &&
+          (cur.width + gap + nxt.width) <= h * 0.62) {
+        final combined = _Run(cur.left, nxt.right)
+          ..top = math.min(cur.top, nxt.top)
+          ..bottom = math.max(cur.bottom, nxt.bottom);
+        mergedRuns.add(combined);
+        i++;
+        continue;
+      }
+    }
+    mergedRuns.add(cur);
+  }
+  var digitRuns = mergedRuns.where((r) => r.extent >= tallMin).toList();
   if (digitRuns.isEmpty) return null;
 
   // Typical digit width from the wider digits ("1" is narrow).
@@ -414,19 +460,64 @@ _Candidate? _readSheared(
   for (final r in digitRuns) {
     _measure(split0, r);
   }
+  if (digitRuns.length >= 2) {
+    final maxExtent = digitRuns.map((r) => r.extent).reduce(math.max);
+    final bottoms = [for (final r in digitRuns) r.bottom]..sort();
+    final medBottom = bottoms[bottoms.length ~/ 2];
+    final filtered = digitRuns
+        .where(
+          (r) =>
+              r.extent >= maxExtent * 0.65 &&
+              (r.bottom - medBottom).abs() <= maxExtent * 0.25,
+        )
+        .toList();
+    if (filtered.isNotEmpty) {
+      digitRuns = filtered;
+    }
+  }
   if (digitRuns.length > 8) return null;
 
   final digits = <_Digit>[];
   final boxes = <(int, int, int, int)>[];
+  final digitRects = <(double, double, double, double)>[];
   final lefts = <double>[];
   for (final r in digitRuns) {
-    // Right-align narrow digits ("1" uses the right-hand segments).
-    final width = math.max(r.width.toDouble(), digitW);
-    final left = r.right + 1 - width;
     final dTop = r.top.toDouble();
     final dH = (r.bottom - r.top + 1).toDouble();
-    final d = decodeDigit(img, left: left, top: dTop, width: width, height: dH);
-    digits.add(_Digit(d.char, d.confidence));
+
+    (String?, double) classifyBox(double bLeft, double bWidth) {
+      final d = decodeDigit(img, left: bLeft, top: dTop, width: bWidth, height: dH);
+      return (d.char, d.confidence);
+    }
+
+    double left;
+    double width;
+    String? char;
+    double conf;
+
+    if (r.width > digitW * 1.22) {
+      width = digitW;
+      final maxLeft = r.right + 1 - width;
+      final step = math.max(1.0, (maxLeft - r.left) / 6.0);
+      left = maxLeft;
+      (char, conf) = classifyBox(left, width);
+      for (var candL = r.left.toDouble(); candL <= maxLeft + 0.5; candL += step) {
+        final l = candL.clamp(r.left.toDouble(), maxLeft);
+        final (cChar, cConf) = classifyBox(l, width);
+        if (cChar != null && (char == null || cConf > conf)) {
+          char = cChar;
+          conf = cConf;
+          left = l;
+        }
+      }
+    } else {
+      width = math.max(r.width.toDouble(), digitW);
+      left = r.right + 1 - width;
+      (char, conf) = classifyBox(left, width);
+    }
+
+    digits.add(_Digit(char, conf));
+    digitRects.add((left, dTop, width, dH));
     lefts.add(left);
     final midShift = _shift(shear, h, pad, (r.top + r.bottom) / 2);
     boxes.add((
@@ -456,10 +547,18 @@ _Candidate? _readSheared(
   final last = digitRuns.last.right;
   final reach = digitW * 1.6;
   for (final r in runs) {
-    if (r.extent >= tallMin || r.extent < h * 0.45) continue;
+    if (r.extent >= tallMin || r.extent < h * 0.58) continue;
     final nearLeft = r.right < first && first - r.right <= reach;
     final nearRight = r.left > last && r.left - last <= reach;
     if (nearLeft || nearRight) problem ??= 'part of the display is unclear';
+  }
+
+  // Reject single-digit '1' edge artifacts near the left/right border.
+  if (digitRuns.length == 1 && digits[0].char == '1') {
+    final b = boxes[0];
+    if (b.$1 < src.width * 0.15 || b.$1 + b.$3 > src.width * 0.85) {
+      problem ??= 'edge line';
+    }
   }
 
   // A digit cut off by the edge of the picture.
@@ -494,7 +593,27 @@ _Candidate? _readSheared(
     boxes,
     problem: problem,
     inkWidth: inkWidth,
+    shearedImg: img,
+    digitRects: digitRects,
   );
+}
+
+void _refineWithMl(_Candidate c, DigitClassifier mlClassifier) {
+  final img = c.shearedImg;
+  if (img == null) return;
+  for (var i = 0; i < c.digits.length && i < c.digitRects.length; i++) {
+    final (l, t, w, h) = c.digitRects[i];
+    final patch = _extractDigitPatch64(img, l, t, w, h);
+    final ml = mlClassifier(patch);
+    if (ml != null && ml.char != '.' && ml.confidence >= 0.80) {
+      final cur = c.digits[i];
+      if (cur.char == ml.char) {
+        c.digits[i] = _Digit(cur.char, math.max(cur.confidence, ml.confidence));
+      } else if (cur.char == null || cur.confidence < 0.78 || ml.confidence >= 0.94) {
+        c.digits[i] = _Digit(ml.char, ml.confidence);
+      }
+    }
+  }
 }
 
 void _measure(BinaryImage img, _Run r) {
@@ -539,4 +658,39 @@ List<_Run> _splitRun(Int32List cols, _Run r, int k, double digitW) {
   }
   out.add(_Run(left, r.right));
   return out.where((p) => p.width > 0).toList();
+}
+
+/// Extracts a centered 64x64 normalized [0.0..1.0] patch matching the
+/// training geometry of `assets/models/seven_segment.tflite`.
+Float32List _extractDigitPatch64(
+  BinaryImage img,
+  double left,
+  double top,
+  double width,
+  double height,
+) {
+  const size = 64;
+  const pad = 8;
+  const inner = size - 2 * pad; // 48x48 content area
+  final patch = Float32List(size * size);
+  if (width <= 0 || height <= 0) return patch;
+
+  final scale = math.min(inner / width, inner / height);
+  final scaledW = width * scale;
+  final scaledH = height * scale;
+  final offsetX = (size - scaledW) / 2.0;
+  final offsetY = (size - scaledH) / 2.0;
+
+  for (var py = 0; py < size; py++) {
+    final sy = ((py - offsetY) / scale + top).round();
+    if (sy < 0 || sy >= img.height) continue;
+    for (var px = 0; px < size; px++) {
+      final sx = ((px - offsetX) / scale + left).round();
+      if (sx < 0 || sx >= img.width) continue;
+      if (img.atSafe(sx, sy) == 1) {
+        patch[py * size + px] = 1.0;
+      }
+    }
+  }
+  return patch;
 }
